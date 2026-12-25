@@ -1,0 +1,132 @@
+# The built-in settings. Don't edit these for your own house: put what differs in
+# ~/.config/facet-mcp/application.yml (config/application.example.yml is a start), which is read
+# over this one.
+server:
+  port: 8282
+
+spring:
+  application:
+    name: facet-mcp
+  ai:
+    mcp:
+      server:
+        # Off: ToolHub (facet.mcp.hub) runs the MCP endpoints, one per profile below.
+        enabled: false
+
+mcp:
+  # Where keys and tokens live, each in its own file (chmod 600), never in git.
+  config-dir: "${user.home}/.config/facet-mcp"
+  # Browser origins allowed to call this server: this machine, .local names and private addresses.
+  # Others (a Facet behind your own domain) go in the list, e.g. "https://facet.example.com".
+  cors:
+    home-network: true
+    allowed-origin-patterns: []
+  # Fetch the face models and the list of towns when they're missing (once, about 50 MB).
+  downloads: true
+  # Peer sync (hub.Sync): other facet-mcp servers to keep one People catalog, memories, reminders and
+  # held messages with while both are online (comma-separated). Each pulls the other's changes every
+  # minute, with the shared key in key-file (made here if missing: copy the same file to each peer).
+  sync:
+    peers: ""
+    key-file: "${mcp.config-dir}/sync-key"
+  # Home Assistant's MCP server, re-exported through this one so the network has a single MCP
+  # endpoint. Its tools keep their names ("ha_" prefix only on a clash) and refresh every few
+  # minutes. Easiest set on Facet's Integrations page. Empty url = off. Note: the default and voice
+  # endpoints have no login, so anyone who can reach this server can use the tools they show.
+  homeassistant:
+    url: ""
+    token-file: "${mcp.config-dir}/ha-token"
+    refresh-minutes: 5
+  # MCP endpoints. Each profile is its own MCP server on its own path, showing the tools its
+  # include/exclude globs allow. Tools are those of this server plus Home Assistant's.
+  hub:
+    profiles:
+      # The original endpoint, for existing clients: everything except admin-level tools.
+      # Each profile also answers Streamable HTTP at "http" (default: sse with /sse made /mcp).
+      default:
+        sse: /sse
+        message: /mcp/message
+        http: /mcp
+        include: ["*"]
+        exclude: ["homeassistant__call_action", "homeassistant__render_template",
+                  "config__*", "hassio__*", "repairs__*", "energy__update_preferences", "system_log__*",
+                  "trace__*", "history__*", "blueprint__*", "automation__get_config", "script__get_config",
+                  "scene__get_config", "system_health__*"]
+      # For voice bots: a short, curated list and results cleaned up for speech.
+      voice:
+        sse: /voice/sse
+        message: /voice/mcp/message
+        http: /voice/mcp
+        speech: true
+        # Left out on purpose: get_current_datetime (the date and time come with every
+        # turn), intent__HassCancelAllTimers (Facet uses its own reminders), and define_word,
+        # convert_units, convert_timezone (the model manages without them; fewer tools, fewer
+        # wrong picks). The default endpoint has them all.
+        include: [get_weather, web_search, wikipedia_lookup,
+                  calculate, news_headlines, currency_convert,
+                  read_article, sports_scores, system_status,
+                  plex_recently_added, plex_on_deck,
+                  memory_remember, memory_recall, memory_forget,
+                  note_save, note_read, note_search, note_list, note_delete,
+                  reminder_set, reminder_list, reminder_cancel,
+                  homeassistant__GetLiveContext, intent__HassTurnOn, intent__HassTurnOff,
+                  light__HassLightSet,
+                  media_player__HassMediaPause, media_player__HassMediaUnpause,
+                  media_player__HassMediaNext, media_player__HassMediaPrevious,
+                  media_player__HassMediaPlayerMute, media_player__HassMediaPlayerUnmute,
+                  media_player__HassSetVolume, media_player__HassSetVolumeRelative,
+                  todo__get_items, todo__HassListAddItem, todo__HassListCompleteItem,
+                  todo__HassListRemoveItem, calendar__get_events,
+                  facets_list, facet_tell,
+                  camera_list, camera_look, camera_register, camera_forget, room_climate, room_sensors,
+                  describe_room, find_object,
+                  face_remember, face_list, face_forget, people_where]
+      # Everything, including Home Assistant's admin tools. Needs the key
+      # (Authorization: Bearer <key>, or ?key=<key> for clients that can't send headers).
+      admin:
+        sse: /admin/sse
+        message: /admin/mcp/message
+        http: /admin/mcp
+        include: ["*"]
+        key-file: "${mcp.config-dir}/admin-key"
+    # tool=seconds: identical calls within this time reuse the last good result.
+    cache: ["get_weather=600", "news_headlines=600", "currency_convert=3600", "wikipedia_lookup=86400",
+            "define_word=86400", "web_search=300", "sports_scores=60",
+            "read_article=1800", "plex_recently_added=300"]
+    # Where memory, notes, reminders, people and the call log live.
+    data-dir: "${user.home}/.local/share/facet-mcp"
+  # Services system_status checks ("Name=url"; any HTTP answer counts as up).
+  status:
+    services: []
+  # Long-term memory: an OpenAI-style embeddings endpoint finds facts by meaning and catches
+  # duplicates (empty = match words only).
+  memory:
+    embed-url: ""
+    embed-model: "qwen3-embed"
+  # What the rooms look like, remembered (RoomMemory): every so often each camera switched on for it
+  # (all are off until then) takes a still, the vision model describes the room, and only the words are
+  # kept. An OpenAI-style endpoint with a model that takes pictures (empty url = off).
+  rooms:
+    vision-url: ""
+    vision-model: ""
+    every-minutes: 30
+  # Who is speaking, by voice: the helper in voiceprint/ (off when it isn't running).
+  voiceprint:
+    url: "http://127.0.0.1:8291"
+  # Plex's tools appear once its token is in token-file.
+  plex:
+    url: "http://localhost:32400"
+    token-file: "${mcp.config-dir}/plex-token"
+  giphy:
+    # GIFs a Facet shows (show_picture "gif"): the API key in this file; G-rated unless changed (g, pg, pg-13, r)
+    key-file: "${mcp.config-dir}/giphy-key"
+    rating: "g"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never

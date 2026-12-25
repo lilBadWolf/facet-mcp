@@ -1,0 +1,6 @@
+# CPU is enough. install.sh --voices gets torch and torchaudio from PyTorch's CPU index first.
+torch
+torchaudio
+speechbrain
+soundfile
+numpy

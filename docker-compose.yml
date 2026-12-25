@@ -1,0 +1,17 @@
+# docker compose up -d --build
+services:
+  facet-mcp:
+    build: .
+    image: facet-mcp
+    restart: unless-stopped
+    # The boards, cameras and sensors are found by mDNS, which doesn't reach a container's own
+    # network. (Linux only: on Docker Desktop, turn on host networking in its settings.)
+    network_mode: host
+    # environment:
+    #   SERVER_PORT: 8283          # if 8282 is taken
+    volumes:
+      - data:/data                 # memories, people, reminders
+      - config:/config             # keys, and your application.yml
+volumes:
+  data:
+  config:

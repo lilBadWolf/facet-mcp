@@ -1,0 +1,6 @@
+target
+data
+config/application.yml
+.git
+**/.venv
+voiceprint/models

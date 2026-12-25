@@ -1,0 +1,9 @@
+/target/
+/config/application.yml
+/data/
+__pycache__/
+.venv/
+/voiceprint/models/
+.idea/
+.vscode/
+*.log

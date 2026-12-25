@@ -1,0 +1,33 @@
+# Your house's settings, read over the built-in ones (src/main/resources/application.yml has them
+# all, with what each does). The installer puts this at ~/.config/facet-mcp/application.yml.
+# Nothing here is needed to start: take the # off what you want, then restart the server.
+
+# server:
+#   port: 8282
+
+# mcp:
+#   # The model server Facet uses (LM Studio, omlx, Ollama...; the address ends in /v1):
+#   # an embedding model lets memory find facts by meaning, a vision model describes the rooms.
+#   memory:
+#     embed-url: "http://models.local:1234/v1"
+#     embed-model: "qwen3-embed"
+#   rooms:
+#     vision-url: "http://models.local:1234/v1"
+#     vision-model: "name-of-a-model-that-takes-pictures"
+#
+#   # What "is everything up?" checks.
+#   status:
+#     services: ["AI models=http://models.local:1234/v1/models",
+#                "Home Assistant=http://homeassistant.local:8123"]
+#
+#   # Another facet-mcp to share people, memories and reminders with (same sync-key file on both).
+#   sync:
+#     peers: "http://other-machine.local:8282"
+#
+#   # Plex on another machine (its token goes in ~/.config/facet-mcp/plex-token).
+#   plex:
+#     url: "http://plex.local:32400"
+#
+#   # A Facet page served from your own domain.
+#   cors:
+#     allowed-origin-patterns: ["https://facet.example.com"]
