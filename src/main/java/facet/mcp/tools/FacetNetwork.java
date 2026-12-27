@@ -308,6 +308,9 @@ public class FacetNetwork {
         }
     }
 
+    /** The faces as announced or checked in, without asking each board (quick; a board's asleep isn't known). */
+    public List<Device> facesKnown() { return devices().stream().filter(Device::face).toList(); }
+
     /** The faces, live. */
     public List<Device> faces() {
         return devices().stream().filter(Device::face).map(this::live).toList();

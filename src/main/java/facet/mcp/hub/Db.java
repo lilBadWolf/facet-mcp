@@ -63,7 +63,8 @@ public final class Db {
                 s.execute("PRAGMA foreign_keys=ON");
                 s.execute("CREATE TABLE IF NOT EXISTS docs (name TEXT PRIMARY KEY, json TEXT NOT NULL)");
                 s.execute("CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY, text TEXT NOT NULL, persona TEXT, "
-                        + "created TEXT, about TEXT)");
+                        + "created TEXT, about TEXT, kind TEXT, place TEXT)");
+                addColumns(s, "memories", "kind", "place");
                 s.execute("CREATE INDEX IF NOT EXISTS memories_about ON memories (about COLLATE NOCASE)");
                 s.execute("CREATE TABLE IF NOT EXISTS memory_vectors (id INTEGER PRIMARY KEY, text TEXT NOT NULL, v BLOB NOT NULL)");
                 s.execute("CREATE TABLE IF NOT EXISTS people (id INTEGER PRIMARY KEY, name TEXT, first INTEGER, last INTEGER, seen INTEGER)");
@@ -83,6 +84,13 @@ public final class Db {
         } catch (IOException | SQLException e) {
             throw new IllegalStateException("Can't open the database in " + dir + ": " + e.getMessage(), e);
         }
+    }
+
+    /** Text columns a table made by an older version doesn't have yet. */
+    private static void addColumns(Statement s, String table, String... columns) throws SQLException {
+        java.util.Set<String> has = new java.util.HashSet<>();
+        try (ResultSet r = s.executeQuery("PRAGMA table_info(" + table + ")")) { while (r.next()) has.add(r.getString("name")); }
+        for (String c : columns) if (!has.contains(c)) s.execute("ALTER TABLE " + table + " ADD COLUMN " + c + " TEXT");
     }
 
     public Path dir() { return dir; }

@@ -47,8 +47,8 @@ class MemoryMeaningTest {
         m.remember("The user is allergic to peanuts.", null);
         m.remember("The user's dog is called Biscuit.", null);
         // No word in common with the fact, but the same topic:
-        assertThat(m.recall("can I eat this satay?", null, 1)).isEqualTo("#2: The user is allergic to peanuts.");
-        assertThat(m.recall("take him for a walk", null, 1)).isEqualTo("#3: The user's dog is called Biscuit.");
+        assertThat(m.recall("can I eat this satay?", null, 1)).isEqualTo("#2: The user is allergic to peanuts. (learned today)");
+        assertThat(m.recall("take him for a walk", null, 1)).isEqualTo("#3: The user's dog is called Biscuit. (learned today)");
         assertThat(m.recall("what should I get my sibling", null, 2)).startsWith("#1: The user's sister is named Dana.");
     }
 
@@ -67,7 +67,7 @@ class MemoryMeaningTest {
         m.remember("The user is allergic to peanuts.", null);
         e.down = true;
         assertThat(m.recall("satay", null, 5)).startsWith("Nothing in memory matches");
-        assertThat(m.recall("peanuts", null, 5)).isEqualTo("#1: The user is allergic to peanuts.");
+        assertThat(m.recall("peanuts", null, 5)).isEqualTo("#1: The user is allergic to peanuts. (learned today)");
         assertThat(m.remember("The user's sister is named Dana.", null)).startsWith("Remembered (#2)");
     }
 
@@ -101,6 +101,6 @@ class MemoryMeaningTest {
     void factsSavedBeforeVectorsExistGetThem() {
         new MemoryTool(dir.toString()).remember("The user is allergic to peanuts.", null);   // words-only server
         MemoryTool m = new MemoryTool(dir.toString(), new Topics());
-        assertThat(m.recall("satay", null, 1)).isEqualTo("#1: The user is allergic to peanuts.");
+        assertThat(m.recall("satay", null, 1)).isEqualTo("#1: The user is allergic to peanuts. (learned today)");
     }
 }

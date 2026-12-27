@@ -26,10 +26,12 @@ class MemoryNotesRemindersTest {
         m.remember("The user is allergic to peanuts", null);
         m.remember("Victor owes the user a rematch at chess", "Victor");
         assertThat(m.remember("the user's sister is named dana", null)).startsWith("Already remembered (#1)");
-        assertThat(m.recall("sisters", null, null)).isEqualTo("#1: The user's sister is named Dana");
+        assertThat(m.recall("sisters", null, null)).isEqualTo("#1: The user's sister is named Dana (learned today)");
         assertThat(m.recall("allergies peanut", null, null)).contains("peanuts");
-        assertThat(m.recall(null, null, 2)).isEqualTo("#3: Victor owes the user a rematch at chess\n#2: The user is allergic to peanuts");
+        assertThat(m.recall(null, "Victor", 2)).isEqualTo("#3: Victor owes the user a rematch at chess (just between you and them, learned today)\n#2: The user is allergic to peanuts (learned today)");
         assertThat(m.recall("chess", "house", null)).startsWith("Nothing in memory matches");   // Victor's own fact
+        assertThat(m.recall("chess", null, null)).startsWith("Nothing in memory matches");   // nor said to nobody in particular
+        assertThat(m.forget(null, "chess")).startsWith("Nothing in memory matches");
         assertThat(m.recall("chess", "victor", null)).contains("rematch");
         assertThat(m.forget(null, "peanuts")).isEqualTo("Forgot #2: The user is allergic to peanuts");
         assertThat(m.forget(9, null)).isEqualTo("There's no fact #9.");

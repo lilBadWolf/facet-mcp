@@ -34,13 +34,35 @@ import java.util.Set;
  * or found in the fact when it names someone the catalog knows. Recall can ask for the facts
  * about the people in the room too, so every persona gets to know each of them; the People page
  * lists, adds and removes a person's facts (GET/POST /memories, DELETE /memories/{id}).
+ *
+ * A character's own memories (a persona set) are nobody else's: a fact told to it in confidence
+ * (recalled only by it, and only with that person there), and its diary, what it did and said with
+ * people (moment(), sent by the Facet apps when a conversation ends). Small moments fade
+ * after FADE_DAYS; the ones marked to keep stay. A fact that's no longer true (memory_remember's
+ * replaces) is kept as "old" for OLD_DAYS: on the People page, never recalled.
  */
 @Service
 public class MemoryTool {
 
-    public record Memory(int id, String text, String persona, String created, String about) {
-        public Memory(int id, String text, String persona, String created) { this(id, text, persona, created, null); }
+    /** kind: null a fact, "moment" or "keep" a character's own (small, or one that stays), "old" a fact that changed. */
+    public record Memory(int id, String text, String persona, String created, String about, String kind, String place) {
+        public Memory(int id, String text, String persona, String created) { this(id, text, persona, created, null, null, null); }
+        boolean moment() { return "moment".equals(kind) || "keep".equals(kind); }
+        boolean old() { return "old".equals(kind); }
+        boolean fact() { return kind == null; }
     }
+
+    static final int FADE_DAYS = 60, OLD_DAYS = 90;
+
+    /** Recall by meaning keeps the facts this close to the best match. Scores depend on what was said (with
+     *  qwen3-embed the best is 0.3 to 0.65, whether or not it fits), so no fixed cutoff works; the gap does. */
+    static final double NEAR = 0.06;
+
+    /** A fact only replaces one on the same subject (a new address vs the old one ~0.8, unrelated facts ~0.4-0.6). */
+    static final double RELATED = 0.65;
+
+    private static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile(
+            "^the user(?:'s name is| is (?:named|called))\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
 
     /** A fact's vector, and the text it was made from (an edited fact gets a new one). */
     public record Vec(int id, String text, float[] v) {}
@@ -99,12 +121,12 @@ public class MemoryTool {
     }
 
     private static Memory memory(ResultSet r) throws SQLException {
-        return new Memory(r.getInt(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5));
+        return new Memory(r.getInt(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getString(6), r.getString(7));
     }
 
     private List<Memory> query(String where, Object... args) {
         synchronized (db) {
-            try (PreparedStatement p = db.conn().prepareStatement("SELECT id, text, persona, created, about FROM memories " + where)) {
+            try (PreparedStatement p = db.conn().prepareStatement("SELECT id, text, persona, created, about, kind, place FROM memories " + where)) {
                 for (int i = 0; i < args.length; i++) p.setObject(i + 1, args[i]);
                 List<Memory> out = new ArrayList<>();
                 try (ResultSet r = p.executeQuery()) { while (r.next()) out.add(memory(r)); }
@@ -129,8 +151,8 @@ public class MemoryTool {
     private List<Memory> all() { return query("ORDER BY id"); }
 
     private void insert(Memory m) {
-        update("INSERT OR REPLACE INTO memories (id, text, persona, created, about) VALUES (?, ?, ?, ?, ?)",
-                m.id(), m.text(), m.persona(), m.created(), m.about());
+        update("INSERT OR REPLACE INTO memories (id, text, persona, created, about, kind, place) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                m.id(), m.text(), m.persona(), m.created(), m.about(), m.kind(), m.place());
     }
 
     private void delete(int id) {
@@ -155,7 +177,43 @@ public class MemoryTool {
         }
     }
 
-    public String remember(String fact, String persona) { return remember(fact, persona, null); }
+    public String remember(String fact, String persona) { return remember(fact, persona, null, null); }
+
+    public String remember(String fact, String persona, String about) { return remember(fact, persona, about, null); }
+
+    public String forget(Integer id, String query) { return forget(id, query, null); }
+
+    private static String key(String persona) {
+        return persona == null || persona.isBlank() ? null : persona.strip().toLowerCase(Locale.ROOT);
+    }
+
+    private static LocalDate day(Memory m) {
+        try { return LocalDate.parse(m.created()); } catch (Exception e) { return null; }
+    }
+
+    /** "today", "5 days ago", "in October 2026": as a person would say it. Empty when there's no date. */
+    static String ago(String created, LocalDate today) {
+        LocalDate d;
+        try { d = LocalDate.parse(created); } catch (Exception e) { return ""; }
+        long n = java.time.temporal.ChronoUnit.DAYS.between(d, today);
+        if (n <= 0) return "today";
+        if (n == 1) return "yesterday";
+        if (n < 14) return n + " days ago";
+        if (n < 60) return n / 7 + " weeks ago";
+        return "in " + d.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US));
+    }
+
+    /** Small moments fade, and facts that changed go for good, after a while. */
+    private void fade() {
+        LocalDate today = LocalDate.now();
+        if (today.equals(faded)) return;
+        faded = today;
+        for (Memory m : query("WHERE kind IN ('moment', 'old')")) {
+            LocalDate d = day(m);
+            if (d != null && d.isBefore(today.minusDays(m.old() ? OLD_DAYS : FADE_DAYS))) delete(m.id());
+        }
+    }
+    private LocalDate faded;
 
     public String recall(String query, String persona, Integer limit) { return recall(query, persona, limit, null); }
 
@@ -179,29 +237,75 @@ public class MemoryTool {
             + "(e.g. 'The user's sister is named Dana', or 'Robin loves horses').")
     public synchronized String remember(
             @ToolParam(description = "The fact, one short sentence") String fact,
-            @ToolParam(description = "A persona name to keep the fact to that persona; omit to share it with all bots",
-                    required = false) String persona,
+            @ToolParam(description = "Your own name, only when they ask you to keep it between the two of you; "
+                    + "omit to share it with all bots", required = false) String persona,
             @ToolParam(description = "Who the fact is about, by name: the person you're talking to when you know who "
-                    + "they are (see who is in the room with you), or the person it names", required = false) String about) {
+                    + "they are (see who is in the room with you), or the person it names", required = false) String about,
+            @ToolParam(description = "The number of a remembered fact this one replaces because it changed "
+                    + "(a new address, a new job)", required = false) Integer replaces) {
         if (fact == null || fact.isBlank()) return "Error: fact is required";
         String f = fact.strip();
-        List<Memory> all = all();
+        String p = key(persona);
+        // Only what this one can see counts as known: another character's secret stays unsaid.
+        List<Memory> all = all().stream().filter(m -> m.fact() && (m.persona() == null || m.persona().equals(p))).toList();
         for (Memory m : all) {
-            if (m.text().equalsIgnoreCase(f)) return "Already remembered (#" + m.id() + "): " + m.text();
+            if (m.text().equalsIgnoreCase(f)) return already(m, p);
         }
         Map<Integer, float[]> vecs = vectors(all);
         float[] v = embedOne(f);
         if (vecs != null && v != null) {
             for (Memory m : all) {
                 float[] mv = vecs.get(m.id());
-                if (mv != null && Embedder.cosine(v, mv) >= SAME) return "Already remembered (#" + m.id() + "): " + m.text();
+                if (mv != null && !Integer.valueOf(m.id()).equals(replaces) && Embedder.cosine(v, mv) >= SAME) return already(m, p);
             }
         }
-        int id = all.stream().mapToInt(Memory::id).max().orElse(0) + 1;
-        String p = persona == null || persona.isBlank() ? null : persona.strip().toLowerCase(Locale.ROOT);
-        insert(new Memory(id, f, p, LocalDate.now().toString(), aboutOf(f, about)));
+        // The fact it replaces, when that one is on the same subject. A secret never replaces what everyone knows.
+        Memory was = replaces == null ? null : all.stream().filter(m -> m.id() == replaces).findFirst().orElse(null);
+        if (was != null && (!java.util.Objects.equals(was.persona(), p) || vecs == null || v == null
+                || vecs.get(was.id()) == null || Embedder.cosine(v, vecs.get(was.id())) < RELATED)) was = null;
+        int id = nextId();
+        String who = aboutOf(f, about);
+        insert(new Memory(id, f, p, LocalDate.now().toString(), who == null && was != null ? was.about() : who, null, null));
         if (v != null) putVec(new Vec(id, f, v));
-        return "Remembered (#" + id + "): " + f;
+        if (was != null) update("UPDATE memories SET kind = 'old', created = ? WHERE id = ?", LocalDate.now().toString(), was.id());
+        return "Remembered (#" + id + "): " + f + (was == null ? "" : " (instead of #" + was.id() + ": " + was.text() + ")");
+    }
+
+    private int nextId() { return all().stream().mapToInt(Memory::id).max().orElse(0) + 1; }
+
+    /** Known already. Told today and now asked to keep it between them: it becomes this character's own. */
+    private String already(Memory m, String persona) {
+        if (persona != null && m.persona() == null && LocalDate.now().toString().equals(m.created())) {
+            update("UPDATE memories SET persona = ? WHERE id = ?", persona, m.id());
+            return "Remembered (#" + m.id() + "), only by you now: " + m.text();
+        }
+        return "Already remembered (#" + m.id() + "): " + m.text();
+    }
+
+    /**
+     * A line in a character's own diary: what it did or said with someone, in its own words. Sent by the Facet
+     * apps when a conversation ends (POST /diary); not a tool, so no character spends a turn on it.
+     * keep: worth keeping for good; the small ones fade.
+     */
+    public synchronized String moment(String persona, String text, String about, String place, Boolean keep) {
+        String p = key(persona);
+        if (p == null || text == null || text.isBlank()) return "Error: persona and text are required";
+        String t = text.strip();
+        if (t.length() > 300) return "Error: one sentence, up to 300 characters";
+        fade();
+        List<Memory> mine = all().stream().filter(m -> m.moment() && p.equals(m.persona())).toList();
+        Map<Integer, float[]> vecs = vectors(all());
+        float[] v = embedOne(t);
+        for (Memory m : mine) {
+            float[] mv = vecs == null ? null : vecs.get(m.id());
+            if (m.text().equalsIgnoreCase(t) || v != null && mv != null && Embedder.cosine(v, mv) >= SAME)
+                return "Already in the diary (#" + m.id() + "): " + m.text();
+        }
+        int id = nextId();
+        insert(new Memory(id, t, p, LocalDate.now().toString(), aboutOf(t, about), Boolean.TRUE.equals(keep) ? "keep" : "moment",
+                place == null || place.isBlank() ? null : place.strip()));
+        if (v != null) putVec(new Vec(id, t, v));
+        return "Noted (#" + id + "): " + t;
     }
 
     @Tool(name = "memory_recall", description = "Look up facts saved in long-term memory. Use it before answering "
@@ -216,8 +320,11 @@ public class MemoryTool {
             @ToolParam(description = "People's names (comma-separated): their facts come first, e.g. who is in the room",
                     required = false) String about) {
         int n = limit == null ? 10 : Math.max(1, Math.min(50, limit));
-        List<Memory> visible = visible(all(), persona);
-        if (visible.isEmpty()) return "Nothing is in long-term memory yet.";
+        fade();
+        List<Memory> all = all();
+        List<Memory> visible = visible(all, persona, about);
+        String own = moments(query, all, persona);
+        if (visible.isEmpty()) return own.isEmpty() ? "Nothing is in long-term memory yet." : own;
         // The people asked about: their newest facts first (up to half), then the rest as usual.
         List<Memory> theirs = List.of();
         if (about != null && !about.isBlank()) {
@@ -229,15 +336,43 @@ public class MemoryTool {
         List<Memory> rest = new ArrayList<>(visible);
         rest.removeAll(theirs);
         String found = pick(query, rest, n - theirs.size());
-        if (theirs.isEmpty()) return found;
+        if (theirs.isEmpty() && own.isEmpty()) return found;
         StringBuilder sb = new StringBuilder();
         for (Memory m : theirs) sb.append(line(m)).append("\n");
-        if (!found.startsWith("Nothing")) sb.append(found);
+        if (!found.startsWith("Nothing")) sb.append(found).append("\n");
+        sb.append(own);
         return sb.toString().strip();
     }
 
     static String line(Memory m) {
-        return "#" + m.id() + (m.about() == null ? "" : " (about " + m.about() + ")") + ": " + m.text();
+        String when = ago(m.created(), LocalDate.now());
+        if (m.moment())
+            return "#" + m.id() + " (your own memory" + (when.isEmpty() ? "" : ", " + when)
+                    + (m.place() == null ? "" : ", in the " + m.place().replaceFirst("(?i)^the ", "")) + "): " + m.text();
+        String note = (m.persona() == null ? "" : "just between you and them") + (m.persona() == null || when.isEmpty() ? "" : ", ")
+                + (when.isEmpty() ? "" : "learned " + when);
+        return "#" + m.id() + (m.about() == null ? "" : " (about " + m.about() + ")") + ": " + m.text()
+                + (note.isEmpty() ? "" : " (" + note + ")");
+    }
+
+    /** From this character's diary: the latest one (how it went last time), then up to 3 that fit what was said. */
+    private String moments(String query, List<Memory> all, String persona) {
+        String p = key(persona);
+        if (p == null) return "";
+        List<Memory> mine = all.stream().filter(m -> m.moment() && p.equals(m.persona()))
+                .sorted(Comparator.comparingInt(Memory::id).reversed()).toList();
+        if (mine.isEmpty()) return "";
+        List<Memory> picked = new ArrayList<>(mine.subList(0, 1));
+        List<Memory> rest = mine.subList(1, mine.size());
+        if (query == null || query.isBlank()) picked.addAll(rest.stream().limit(2).toList());
+        else {
+            List<Memory> near = byMeaning(query, rest, 3);
+            Set<String> q = Words.stems(query);
+            picked.addAll(near != null ? near : rest.stream().filter(m -> Words.score(q, m.text()) > 0).limit(3).toList());
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Memory m : picked) sb.append(line(m)).append("\n");
+        return sb.toString().strip();
     }
 
     private String pick(String query, List<Memory> visible, int n) {
@@ -263,7 +398,16 @@ public class MemoryTool {
 
     // ---- for the People page ----------------------------------------------------------------------
 
-    /** The facts about someone, newest first. */
+    /** Each character's own memories, newest first (persona id -> its secrets and diary). */
+    public synchronized Map<String, List<Memory>> own() {
+        fade();
+        Map<String, List<Memory>> out = new java.util.TreeMap<>();
+        for (Memory m : query("WHERE persona IS NOT NULL AND (kind IS NULL OR kind <> 'old') ORDER BY id DESC"))
+            out.computeIfAbsent(m.persona(), k -> new ArrayList<>()).add(m);
+        return out;
+    }
+
+    /** What's kept about someone, newest first. */
     public synchronized List<Memory> about(String name) {
         String n = name == null ? "" : name.strip();
         return query("WHERE about = ? COLLATE NOCASE ORDER BY id DESC", n);
@@ -287,7 +431,8 @@ public class MemoryTool {
             + "it contains. Use it when the user asks you to forget something or a remembered fact is wrong.")
     public synchronized String forget(
             @ToolParam(description = "The fact's number, from memory_recall", required = false) Integer id,
-            @ToolParam(description = "Words the fact contains, if the number isn't known", required = false) String query) {
+            @ToolParam(description = "Words the fact contains, if the number isn't known", required = false) String query,
+            @ToolParam(description = "Your own name, to find what only you remember too", required = false) String persona) {
         List<Memory> all = all();
         if (id != null) {
             Memory m = all.stream().filter(x -> x.id() == id).findFirst().orElse(null);
@@ -296,6 +441,9 @@ public class MemoryTool {
             return "Forgot #" + m.id() + ": " + m.text();
         }
         if (query == null || query.isBlank()) return "Error: give the fact's number or words it contains";
+        // By words, only what this one can see: the question back must not give away another's secret.
+        String p = key(persona);
+        all = all.stream().filter(m -> !m.old() && (m.persona() == null || m.persona().equals(p))).toList();
         Set<String> q = Words.stems(query);
         int best = all.stream().mapToInt(m -> Words.score(q, m.text())).max().orElse(0);
         if (best == 0) return "Nothing in memory matches '" + query.strip() + "'.";
@@ -315,9 +463,13 @@ public class MemoryTool {
         Map<Integer, float[]> vecs = vectors(all());
         float[] q = embedOne(QUERY + query.strip());
         if (vecs == null || q == null) return null;
+        Map<Integer, Double> score = new HashMap<>();
+        for (Memory m : visible) if (vecs.containsKey(m.id())) score.put(m.id(), Embedder.cosine(q, vecs.get(m.id())));
+        double best = score.values().stream().mapToDouble(x -> x).max().orElse(0);
+        // The user's own name always comes along: it's worth knowing in any conversation.
         return visible.stream()
-                .filter(m -> vecs.containsKey(m.id()))
-                .sorted(Comparator.comparingDouble((Memory m) -> -Embedder.cosine(q, vecs.get(m.id()))))
+                .filter(m -> score.containsKey(m.id()) && (score.get(m.id()) >= best - NEAR || m.fact() && NAME.matcher(m.text()).find()))
+                .sorted(Comparator.comparingDouble((Memory m) -> -score.get(m.id())))
                 .limit(n).toList();
     }
 
@@ -354,11 +506,19 @@ public class MemoryTool {
         return out;
     }
 
-    private static List<Memory> visible(List<Memory> all, String persona) {
-        if (persona == null || persona.isBlank()) return all;
-        String p = persona.strip().toLowerCase(Locale.ROOT);
+    /** The facts this character may use now: everyone's, and what it was told in confidence, unless the
+     *  people known to be here (about) don't include who told it. */
+    private static List<Memory> visible(List<Memory> all, String persona, String about) {
+        String p = key(persona);
+        Set<String> here = new java.util.HashSet<>();
+        if (about != null) for (String w : about.split(",")) if (!w.isBlank()) here.add(w.strip().toLowerCase(Locale.ROOT));
         List<Memory> out = new ArrayList<>();
-        for (Memory m : all) if (m.persona() == null || m.persona().equals(p)) out.add(m);
+        for (Memory m : all) {
+            if (!m.fact()) continue;
+            if (m.persona() != null && (!m.persona().equals(p) || m.about() != null && !here.isEmpty()
+                    && !here.equals(Set.of(m.about().toLowerCase(Locale.ROOT))))) continue;
+            out.add(m);
+        }
         return out;
     }
 }

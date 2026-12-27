@@ -300,9 +300,11 @@ public class Sync {
                     out.put(String.valueOf(r.getInt(1)), p);
                 });
             }
-            case "memory" -> each("SELECT id, text, persona, created, about FROM memories ORDER BY id", r -> {
+            case "memory" -> each("SELECT id, text, persona, created, about, kind, place FROM memories ORDER BY id", r -> {
                 Map<String, Object> p = new TreeMap<>();
                 p.put("text", r.getString(2)); p.put("persona", r.getString(3)); p.put("created", r.getString(4)); p.put("about", r.getString(5));
+                if (r.getString(6) != null) p.put("kind", r.getString(6));      // only when set: an older peer hasn't got them
+                if (r.getString(7) != null) p.put("place", r.getString(7));
                 out.put(String.valueOf(r.getInt(1)), p);
             });
             case "reminder" -> {
@@ -596,12 +598,14 @@ public class Sync {
             }
             case "memory" -> {
                 synchronized (db) {
-                    Object[] v = {p.get("text"), p.get("persona"), p.get("created"), p.get("about")};
-                    if (key != null && exec("UPDATE memories SET text = ?, persona = ?, created = ?, about = ? WHERE id = ?",
-                            v[0], v[1], v[2], v[3], Integer.parseInt(key)) > 0) {
+                    Object[] v = {p.get("text"), p.get("persona"), p.get("created"), p.get("about"), p.get("kind"), p.get("place")};
+                    // What kind it is never goes back to a plain fact, so a peer that doesn't say leaves it.
+                    if (key != null && exec("UPDATE memories SET text = ?, persona = ?, created = ?, about = ?, "
+                            + "kind = COALESCE(?, kind), place = COALESCE(?, place) WHERE id = ?",
+                            v[0], v[1], v[2], v[3], v[4], v[5], Integer.parseInt(key)) > 0) {
                         out.set(key);
                     } else {
-                        exec("INSERT INTO memories (text, persona, created, about) VALUES (?, ?, ?, ?)", v);
+                        exec("INSERT INTO memories (text, persona, created, about, kind, place) VALUES (?, ?, ?, ?, ?, ?)", v);
                         out.set(one("SELECT last_insert_rowid()"));
                     }
                 }

@@ -62,6 +62,25 @@ class SyncTest {
     }
 
     @Test
+    void aCharactersOwnMemoriesTravelAsThatAndStayThat() throws Exception {
+        Side A = side(a), B = side(b);
+        A.memory().moment("ada", "Lena and I had tea.", "Lena", "Kitchen", true);
+        A.memory().remember("The user likes tea.", null, null);
+        feed(A, B);
+        assertTrue(B.memory().recall("tea", "ada", 5).contains("your own memory, today, in the Kitchen"));
+        // A peer that doesn't know the kinds sends the row back without one: it's still a diary line.
+        JsonNode page = json.valueToTree(B.sync().changes(0));
+        for (JsonNode it : page.path("items")) if (it.path("data") instanceof com.fasterxml.jackson.databind.node.ObjectNode o && o.has("kind")) {
+            o.remove("kind"); o.remove("place"); o.put("text", "Lena and I had green tea.");
+            ((com.fasterxml.jackson.databind.node.ObjectNode) it).put("updated", System.currentTimeMillis() + 60_000);
+        }
+        Method take = Sync.class.getDeclaredMethod("take", JsonNode.class, long.class, long.class);
+        take.setAccessible(true);
+        take.invoke(A.sync(), page.path("items"), 0L, page.path("next").asLong());
+        assertTrue(A.memory().recall("tea", "ada", 5).contains("in the Kitchen): Lena and I had green tea."));
+    }
+
+    @Test
     void peopleMemoriesAndRemindersTravelBothWaysAndDeletionsFollow() throws Exception {
         Side A = side(a), B = side(b);
         addPerson(A.db(), "Lena", new byte[]{1, 2, 3});

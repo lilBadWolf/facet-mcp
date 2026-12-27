@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -253,12 +254,69 @@ public class FacetTool {
         else hello();
         List<Note> mine = inbox.remove(name.toLowerCase(Locale.ROOT));
         final String self = name;
-        List<String> others = net.faces().stream().filter(d -> !d.name().equalsIgnoreCase(self)).map(FacetTool::brief).toList();
+        List<FacetNetwork.Device> faces = net.faces();
+        List<String> others = faces.stream().filter(d -> !d.name().equalsIgnoreCase(self)).map(FacetTool::brief).toList();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("messages", mine == null ? List.of() : mine);
         out.put("others", others);
+        out.put("mates", mates(name, room, faces).stream().map(d -> Map.of("client", d.name(),
+                "name", d.personaName().isEmpty() ? d.name() : d.personaName())).toList());   // those it can make small talk with
         out.put("people", people.present(name));   // the people the Facets see elsewhere in the house
         return out;
+    }
+
+    /**
+     * The other Facets awake in this room that hear about each other's talking: the app and browsers, and
+     * boards whose firmware does ("room" in caps). A board doesn't send its room: it's the announced one.
+     */
+    private static List<FacetNetwork.Device> mates(String client, String room, List<FacetNetwork.Device> faces) {
+        String r = FacetNetwork.norm(room != null && !room.isBlank() ? room
+                : faces.stream().filter(d -> !d.pull() && d.name().equalsIgnoreCase(client)).map(FacetNetwork.Device::room).findFirst().orElse(""));
+        if (r.isEmpty()) return List.of();
+        return faces.stream().filter(d -> (d.pull() || d.caps().contains("room")) && !d.asleep() && !d.name().equalsIgnoreCase(client)
+                && FacetNetwork.norm(d.room()).equals(r)).toList();
+    }
+
+    /** What a Facet may say about its talking; the rest of what it sends is left out. */
+    private static final Map<String, Integer> ROOM_TEXT = Map.of("state", 12, "persona", 40, "name", 60, "text", 1500, "asked", 400,
+            "to", 60, "chat", 40);
+
+    /**
+     * POST /facets/room: this Facet began or stopped listening, thinking or speaking. Passed on at once
+     * to the others in its room (they wait their turn, turn their music down, and know what was said),
+     * and kept nowhere. state: listening, thinking, speaking or idle. text: what it's saying; asked: what
+     * it answers. to, chat, turn, turns: small talk, for the one it's meant for; open: it makes small talk.
+     */
+    public int room(String client, String room, Map<String, Object> said) {
+        if (client == null || client.isBlank()) return 0;
+        Map<String, Object> e = new LinkedHashMap<>();
+        e.put("client", client.strip());
+        ROOM_TEXT.forEach((k, max) -> {
+            if (said.get(k) instanceof String s && !s.isBlank()) e.put(k, s.length() > max ? s.substring(0, max) : s);
+        });
+        for (String k : List.of("turn", "turns")) if (said.get(k) instanceof Number n) e.put(k, n.intValue());
+        for (String k : List.of("music", "open")) if (Boolean.TRUE.equals(said.get(k))) e.put(k, true);
+        var them = mates(client.strip(), room, net.facesKnown());
+        for (FacetNetwork.Device d : them) if (d.pull()) link.room(d.name(), e); else tellBoard(d, e);
+        return them.size();
+    }
+
+    private final Map<String, CompletableFuture<Void>> boardTurns = new ConcurrentHashMap<>();   // one at a time each, in order
+
+    /** To a board (POST /api/room), in the background. One that has waited too long is out of date: skipped, unless it's the last word. */
+    private void tellBoard(FacetNetwork.Device d, Map<String, Object> e) {
+        long at = System.currentTimeMillis();
+        boardTurns.compute(d.name(), (k, before) -> (before == null ? CompletableFuture.<Void>completedFuture(null) : before).thenRunAsync(() -> {
+            long late = System.currentTimeMillis() - at;
+            if (late > ("idle".equals(e.get("state")) ? 15000 : 4000)) return;
+            try {
+                http.send(HttpRequest.newBuilder(URI.create(d.base() + "/api/room")).timeout(Duration.ofSeconds(3))
+                        .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(e))).build(),
+                        HttpResponse.BodyHandlers.discarding());
+            } catch (Exception x) {
+                log.debug("Couldn't tell {} about its room: {}", d.name(), x.getMessage());
+            }
+        }));
     }
 
     /**

@@ -16,7 +16,8 @@ import java.util.concurrent.TimeUnit;
  * The app and browsers can't be called (no address to reach them at), so each keeps a request
  * waiting here (GET /facets/wait): it's answered at once when there's something for it (a
  * message: "nudge", so it checks in now; a look through its camera: "look" and an id; or someone
- * came into or left its room: "presence", see RoomWatch), else
+ * came into or left its room: "presence", see RoomWatch; or another Facet in its room began or
+ * stopped talking: "room", see FacetTool.room), else
  * empty after WAIT_S, and the app asks again. A look's picture comes back on POST
  * /facets/picture; camera_look waits LOOK_S for it.
  */
@@ -29,6 +30,8 @@ public class AppLink {
     private final Map<String, CompletableFuture<Map<String, Object>>> waiting = new ConcurrentHashMap<>();
     private final Map<String, Deque<String>> looks = new ConcurrentHashMap<>();
     private final Map<String, Deque<Map<String, Object>>> events = new ConcurrentHashMap<>();   // presence, kept briefly
+    private final Map<String, Deque<Map<String, Object>>> talk = new ConcurrentHashMap<>();     // the room's, between two waits
+    static final long TALK_KEEP_MS = 15_000;
     private final Map<String, CompletableFuture<byte[]>> pictures = new ConcurrentHashMap<>();
     private final Map<String, Long> lastWait = new ConcurrentHashMap<>();
 
@@ -42,6 +45,11 @@ public class AppLink {
         if (old != null) old.complete(Map.of());                    // a newer request takes over
         Deque<String> q = looks.get(k);
         if (q != null && !q.isEmpty()) return CompletableFuture.completedFuture(Map.of("look", q.poll()));
+        Deque<Map<String, Object>> said = talk.remove(k);           // all of it at once, in order
+        if (said != null) {
+            var fresh = said.stream().filter(e -> System.currentTimeMillis() - ((Number) e.get("at")).longValue() < TALK_KEEP_MS).toList();
+            if (!fresh.isEmpty()) return CompletableFuture.completedFuture(Map.of("room", fresh));
+        }
         Deque<Map<String, Object>> ev = events.get(k);
         while (ev != null && !ev.isEmpty()) {
             Map<String, Object> e = ev.poll();
@@ -65,6 +73,17 @@ public class AppLink {
         if (send(k, Map.of("presence", e))) return;
         Deque<Map<String, Object>> q = events.computeIfAbsent(k, x -> new ArrayDeque<>());
         while (q.size() >= 4) q.poll();
+        q.add(e);
+    }
+
+    /** Another Facet in its room began or stopped talking (FacetTool.room): told now, or at its next wait. */
+    public synchronized void room(String client, Map<String, Object> event) {
+        String k = key(client);
+        Map<String, Object> e = new java.util.HashMap<>(event);
+        e.put("at", System.currentTimeMillis());
+        if (!talk.containsKey(k) && send(k, Map.of("room", java.util.List.of(e)))) return;
+        Deque<Map<String, Object>> q = talk.computeIfAbsent(k, x -> new ArrayDeque<>());
+        while (q.size() >= 20) q.poll();
         q.add(e);
     }
 

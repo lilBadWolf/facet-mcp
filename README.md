@@ -78,6 +78,9 @@ Restart after a change: `systemctl --user restart facet-mcp`.
 - Everything it keeps is in `~/.local/share/facet-mcp`: memories, reminders, and for each person the
   small cropped face pictures (and voice clips) they're known by. No whole pictures are kept.
 - The People pages need the admin key. Deleting somebody there deletes their pictures and clips.
+- Each character also has memories of its own: a diary its Facet writes after a conversation
+  (`POST /diary`, open to the home network like the other calls Facets make), and what it was told in
+  confidence. Only that character recalls them; you see them all on the People page.
 - Room memory keeps words, not pictures, and no camera is used for it until you switch it on.
 - Lookups go to the services listed in [THIRD-PARTY.md](THIRD-PARTY.md).
 

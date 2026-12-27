@@ -77,6 +77,22 @@ public class FaceController {
         return Map.of("memories", memory.about(about));
     }
 
+    /** GET /memories/own: what each character remembers for itself, {"own": {"house": [...]}}. */
+    @GetMapping("/memories/own")
+    public Map<String, Object> ownMemories() {
+        return Map.of("own", memory.own());
+    }
+
+    /** POST /diary {"persona", "text", "about", "place", "keep"}: a line in a character's own diary, from the Facet
+     *  it was on. No admin key, like identify: every Facet writes here, and nothing is read back. */
+    @PostMapping("/diary")
+    public Map<String, Object> diary(@RequestBody Map<String, Object> body) {
+        java.util.function.Function<String, String> str = k -> body.get(k) instanceof String s && s.length() <= 300 ? s : null;
+        String said = memory.moment(str.apply("persona"), str.apply("text"), str.apply("about"), str.apply("place"),
+                Boolean.TRUE.equals(body.get("keep")));
+        return Map.of("ok", said.startsWith("Noted"), "said", said.startsWith("Already") ? "Already in the diary." : said);
+    }
+
     /** POST /memories {"text": "Sam loves horses", "about": "Sam"}: a fact added by hand. */
     @PostMapping("/memories")
     public Map<String, Object> addMemory(@RequestBody Map<String, Object> body) {

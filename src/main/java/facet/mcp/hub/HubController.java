@@ -204,6 +204,12 @@ public class HubController {
         return facetTool.claim(client, persona, pname, room, asleep, camera);
     }
 
+    /** A Facet began or stopped talking: the others in its room are told at once (FacetTool.room). */
+    @PostMapping("/facets/room")
+    public Map<String, Object> room(@RequestParam String client, @RequestParam(required = false) String room, @RequestBody Map<String, Object> body) {
+        return Map.of("told", facetTool.room(client, room, body));
+    }
+
     /**
      * For Home Assistant automations and the like: {"message": "…", "to": "kitchen" (default every
      * Facet), "from": "The doorbell", "urgent": true}. A persona says it in its own words.
