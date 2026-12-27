@@ -60,6 +60,7 @@ Restart after a change: `systemctl --user restart facet-mcp`.
 | Home Assistant | Facet's Integrations page |
 | Plex | its token in `~/.config/facet-mcp/plex-token`, then restart |
 | GIFs | a Giphy key in `~/.config/facet-mcp/giphy-key` |
+| Music a Facet can play | `mcp.music.dir`, a folder of songs (`mcp.music.folders` for only some folders in it) |
 | Two servers sharing people, memories and reminders | `mcp.sync.peers` on both, and the same `sync-key` file |
 
 ## Endpoints

@@ -121,6 +121,11 @@ mcp:
     # GIFs a Facet shows (show_picture "gif"): the API key in this file; G-rated unless changed (g, pg, pg-13, r)
     key-file: "${mcp.config-dir}/giphy-key"
     rating: "g"
+  music:
+    # Songs a Facet can play (play_music): the folder they're in. Empty = no music.
+    dir: ""
+    # Only these folders inside it, comma-separated ("Rock, Folk"); empty = all of it.
+    folders: ""
 
 management:
   endpoints:
