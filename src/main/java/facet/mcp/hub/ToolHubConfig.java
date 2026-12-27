@@ -53,11 +53,12 @@ public class ToolHubConfig {
             profiles = List.of(new ToolHub.Profile("default", "/sse", "/mcp/message", "/mcp",
                     ToolHub.globs(List.of("*")), List.of(), false, null));
         }
+        String version = getClass().getPackage().getImplementationVersion();     // from pom.xml; none when run from an IDE
         ObjectMapper om = new ObjectMapper()
                 .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
                 .setSerializationInclusion(JsonInclude.Include.NON_NULL);
         ToolHub hub = new ToolHub(profiles, ToolHub.cacheTable(props.getCache()), stats,
-                new JacksonMcpJsonMapper(om), "facet-mcp", "0.1.0");
+                new JacksonMcpJsonMapper(om), "facet-mcp", version == null ? "dev" : version);
         for (ToolCallbackProvider provider : providers) {
             for (ToolCallback cb : provider.getToolCallbacks()) hub.add(McpToolUtils.toSyncToolSpecification(cb), false);
         }

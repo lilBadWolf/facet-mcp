@@ -1,28 +1,28 @@
-The first release of facet-mcp, the tool server for [Facet](https://github.com/lilBadWolf/facet). It lets
-the personas see a room, know who's in it, remember things and look things up, all from one machine
-on your own network.
+facet-mcp is the tool server for [Facet](https://github.com/lilBadWolf/facet). It lets the personas see a
+room, know who's in it, remember things, play music and look things up, all from one machine on your own
+network.
+
+**New in 0.1.1: music when the other server is away**
+
+- With two servers that share, one can keep a copy of the other's songs and play them when it's off or
+  can't be reached. Switch on *Keep a copy of the music here* on its dashboard.
+- It's off until you switch it on, and uses at most 5 GB unless you change that. New songs are copied,
+  removed ones go, and the other server's files are never changed.
+- The server with the songs needs 0.1.1 too. For a song that's playing to carry on without a break, use
+  Facet 0.1.10 or later.
 
 **To install** on a 64-bit Raspberry Pi, or a Debian or Ubuntu machine, download
-`facet-mcp-0.1.0.tar.gz` below and run:
+`facet-mcp-0.1.1.tar.gz` below and run:
 
 ```sh
-tar -xzf facet-mcp-0.1.0.tar.gz
-cd facet-mcp-0.1.0
+tar -xzf facet-mcp-0.1.1.tar.gz
+cd facet-mcp-0.1.1
 ./install.sh
 ```
 
-Then add `http://<that machine>.local:8282/voice/sse` in Facet, under Settings, Tool servers.
+**To update**, do the same: your settings and everything it keeps stay.
 
-What's in it:
-
-- **People**, by face and (with `--voices`) by voice. Something that isn't a face can be marked as one
-  to ignore.
-- **Memory**: about each person, and each character's own. You can read, change, pin and delete all of
-  it on Facet's People page.
-- **Rooms, cameras and sensors**: what a camera sees, where you left something, how warm it is.
-- **Facets that know about each other**: who's on, who's talking, and messages between rooms.
-- **Reminders, notes, music, weather, news, scores, lookups**, and Home Assistant's tools once it's connected.
-- **A dashboard** at `http://<that machine>.local:8282/`: what's working, what isn't and how to fix it.
-- **A daily backup** of everything it keeps.
+In Facet, add `http://<that machine>.local:8282/voice/sse` under Settings, Tool servers. The dashboard is at
+`http://<that machine>.local:8282/`.
 
 Keep it on your home network: Facets talk to it without a login, so don't open its port to the internet.

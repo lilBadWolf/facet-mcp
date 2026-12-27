@@ -137,7 +137,7 @@ A new tool is a `@Service` with `@Tool` methods in `tools/`, added to `McpServer
 the voice endpoint's list in `application.yml` if the Facets should have it.
 
 **A release:** put the new version in `pom.xml` and `RELEASE.md`, push, then push a tag with it
-(`git tag v0.1.0 && git push origin v0.1.0`). GitHub tests it, builds it and publishes it. An
+(`git tag v<version> && git push origin v<version>`). GitHub tests it, builds it and publishes it. An
 ordinary push only runs the tests.
 
 ## License

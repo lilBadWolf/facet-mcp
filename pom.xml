@@ -13,7 +13,7 @@
 
     <groupId>facet</groupId>
     <artifactId>facet-mcp</artifactId>
-    <version>0.1.0</version>
+    <version>0.1.1</version>
     <name>facet-mcp</name>
     <description>The MCP tool server for Facet: cameras, people, rooms, sensors, memory and everyday lookups</description>
 
