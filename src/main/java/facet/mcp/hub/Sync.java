@@ -153,6 +153,13 @@ public class Sync {
 
     public String node() { return node; }
 
+    List<String> peers() { return peers; }
+
+    /** A request to a peer, with the shared key. Only for the addresses in peers(). */
+    HttpRequest.Builder ask(String url) {
+        return HttpRequest.newBuilder(URI.create(url)).header("X-Sync-Key", new String(key, StandardCharsets.UTF_8)).GET();
+    }
+
     @PostConstruct
     void start() {
         if (!on()) return;

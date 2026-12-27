@@ -37,7 +37,7 @@ public class PeopleGuard implements WebMvcConfigurer, HandlerInterceptor {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this)
                 .addPathPatterns("/faces", "/faces/**", "/memories", "/memories/**", "/voices", "/voices/**", "/rooms", "/rooms/**",
-                        "/dashboard/**", "/stats")
+                        "/dashboard/**", "/stats", "/music/copy")
                 .excludePathPatterns("/faces/identify", "/voices/identify");
     }
 

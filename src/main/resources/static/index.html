@@ -73,6 +73,11 @@
     <section class="card" data-id="holds" data-w="3" data-min="3"><h2>What it keeps</h2><dl id="holds"></dl></section>
     <section class="card" data-id="backup" data-w="3" data-min="3"><h2>Backup</h2><p id="backup"></p><p class="muted" id="backup-where"></p>
       <div><button type="button" id="backup-now">Back up now</button></div><p class="muted" id="backup-said" role="status"></p></section>
+    <section class="card" data-id="copy" data-w="3" data-min="3" hidden><h2>Music copy</h2>
+      <p class="muted">Keeps the other server's songs here too, so they play when it's away.</p>
+      <p><label><input type="checkbox" id="copy-on"> Keep a copy of the music here</label></p>
+      <p><label>Use at most <input type="number" id="copy-gb" min="1" max="1000" style="width:5em;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel)"> GB</label></p>
+      <p class="muted" id="copy-said" role="status"></p></section>
     <section class="card" data-id="tools" data-w="5" data-min="4"><h2>Tools used</h2><p class="muted" id="since"></p><div class="scroll" id="tools"></div></section>
     <section class="card" data-id="recent" data-w="7" data-min="5"><h2>Latest calls</h2><div class="scroll" id="recent"></div></section>
     <section class="card" data-id="services" data-w="4" data-min="3" hidden><h2>Services</h2><ul class="list" id="services"></ul></section>
@@ -113,10 +118,11 @@ const table = (heads, rows) => {
   return t;
 };
 
-async function call(path, method = "GET") {
-  const r = await fetch(path, { method, cache: "no-store", headers: key ? { Authorization: "Bearer " + key } : {} });
+async function call(path, method = "GET", body) {
+  const r = await fetch(path, { method, cache: "no-store", body: body && JSON.stringify(body),
+    headers: { ...(key && { Authorization: "Bearer " + key }), ...(body && { "Content-Type": "application/json" }) } });
   if (r.status === 401) throw Object.assign(new Error("key"), { key: true });
-  if (!r.ok) throw new Error(`The server answered ${r.status}.`);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).said || `The server answered ${r.status}.`);
   return r.json();
 }
 
@@ -144,6 +150,19 @@ async function refresh() {
   timer = setTimeout(refresh, document.hidden ? 60000 : 5000);
 }
 
+const copySaid = (c) => !c.on ? (c.songs ? "Removing the copies." : "") : [
+  c.songs || !c.busy ? `${plural(c.songs, "song")} here${c.songs ? ", " + size(c.bytes) : ""}.` : "Looking for songs.",
+  c.busy && c.toGo && `${plural(c.toGo, "song")} to go.`, c.tooMuch && `${plural(c.tooMuch, "song")} left out: over the limit.`, c.problem].filter(Boolean).join(" ");
+async function saveCopy(body) {
+  try { data.copy = await call("music/copy", "POST", body); show(data); }
+  catch (e) { $("copy-on").checked = data.copy.on; $("copy-gb").value = data.copy.gb; $("copy-said").textContent = e.key ? "That needs the admin key." : e.message; }
+}
+$("copy-on").onchange = () => {
+  if (!$("copy-on").checked && data.copy.songs && !confirm("Stop keeping copies? The copies here are removed. The other server's songs stay.")) { $("copy-on").checked = true; return; }
+  saveCopy({ on: $("copy-on").checked });
+};
+$("copy-gb").onchange = () => saveCopy({ gb: Math.round(+$("copy-gb").value) });
+
 const MARK = { ok: "Working", off: "Not set up", bad: "Problem" }, ORDER = { bad: 0, ok: 1, off: 2 };
 function show(d) {
   $("signin").hidden = true;
@@ -163,6 +182,11 @@ function show(d) {
   const b = d.backup;
   $("backup").textContent = b.last ? `Last one ${ago(b.last)}, ${size(b.bytes)}.` : "None yet.";
   $("backup-where").textContent = (b.daily ? `Made daily, the newest ${b.keep} kept in ` : "The daily one is off. Kept in ") + b.dir;
+  const c = d.copy;
+  document.querySelector('[data-id="copy"]').hidden = !c.available;
+  $("copy-on").checked = c.on;
+  if (document.activeElement !== $("copy-gb")) $("copy-gb").value = c.gb;
+  $("copy-said").textContent = copySaid(c);
   $("since").textContent = d.tools.length ? `${plural(d.tools.reduce((n, t) => n + t.calls, 0), "call")} since the server started.` : "";
   $("tools").replaceChildren(d.tools.length ? table([["Tool"], ["Calls", "num"], ["Failed", "num"], ["Average", "num"], ["Slowest", "num"]],
     d.tools.map((t) => [t.tool, t.calls, { text: t.errors, cls: t.errors ? "num bad" : "num" }, took(t.avgMs), took(t.maxMs)]))

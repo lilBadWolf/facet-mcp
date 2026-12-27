@@ -55,6 +55,7 @@ public class DashboardController {
     private final NotesTool notes;
     private final SystemStatusTool system;
     private final Backup backup;
+    private final MusicCopy copy;
     private final Db db;
     private final String embedUrl, embedModel, visionUrl, visionModel;
     private final Path plexToken, giphyKey;
@@ -65,7 +66,7 @@ public class DashboardController {
     private long checked;
 
     public DashboardController(CallStats stats, FacetNetwork facets, FaceIndex faces, VoiceIndex voices, Sync sync, MusicController music,
-                               Integrations integrations, ReminderTool reminders, NotesTool notes, SystemStatusTool system, Backup backup,
+                               Integrations integrations, ReminderTool reminders, NotesTool notes, SystemStatusTool system, Backup backup, MusicCopy copy,
                                @Value("${mcp.hub.data-dir:${user.home}/.local/share/facet-mcp}") String dataDir,
                                @Value("${mcp.memory.embed-url:}") String embedUrl, @Value("${mcp.memory.embed-model:}") String embedModel,
                                @Value("${mcp.rooms.vision-url:}") String visionUrl, @Value("${mcp.rooms.vision-model:}") String visionModel,
@@ -81,6 +82,7 @@ public class DashboardController {
         this.notes = notes;
         this.system = system;
         this.backup = backup;
+        this.copy = copy;
         this.db = Db.at(dataDir);
         this.embedUrl = embedUrl.strip();
         this.embedModel = embedModel.strip();
@@ -104,6 +106,7 @@ public class DashboardController {
         out.put("holds", holds());
         out.put("sync", sync.status());
         out.put("backup", backup.status());
+        out.put("copy", copy.status());
         Map<String, Object> calls = stats.snapshot();
         out.put("since", calls.get("since"));
         out.put("tools", calls.get("tools"));
@@ -215,7 +218,8 @@ public class DashboardController {
     }
 
     private Map<String, Object> musicHealth() {
-        if (!music.on()) return line("Music", "off", "No music folder is set.", "Set mcp.music.dir to a folder of songs.");
+        if (!music.on()) return line("Music", "off", "No music folder is set.", "Set mcp.music.dir to a folder of songs"
+                + (sync.on() ? ", or keep a copy of the other server's below." : "."));
         int n = music.count();
         return n > 0 ? line("Music", "ok", n == 1 ? "1 song." : String.format(java.util.Locale.ROOT, "%,d songs.", n), "")
                 : line("Music", "bad", "No songs in the music folder.", "Check mcp.music.dir and folders, and that the folder can be read.");

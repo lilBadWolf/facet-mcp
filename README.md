@@ -79,6 +79,13 @@ unzip -o backups/facet-<date>.zip
 systemctl --user start facet-mcp
 ```
 
+## Music on two servers
+
+With two servers that share (`mcp.sync.peers`), either can keep a copy of the other's songs, to play them
+when it's away: *Keep a copy of the music here* on its dashboard. It's off until you switch it on, uses
+at most 5 GB unless you change that, and follows the other server's folder: new songs come, removed ones
+go. The other server's files are never changed. Switching it off removes the copies.
+
 ## Settings
 
 Yours go in `~/.config/facet-mcp/application.yml` (the installer puts [an example](config/application.example.yml)

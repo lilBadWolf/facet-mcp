@@ -41,7 +41,7 @@ class DashboardTest {
         assertTrue(ask(HttpMethod.GET, "/", null).getBody().contains("<title>facet-mcp</title>"));
         assertEquals(200, ask(HttpMethod.GET, "/cards.js", null).getStatusCode().value());
         stats.record("voice", "get_weather", 40, true, false, 10, "{\"city\":\"Springfield\"}");
-        for (String path : new String[]{"/dashboard/data", "/stats", "/dashboard/data?key=wrong"}) {
+        for (String path : new String[]{"/dashboard/data", "/stats", "/music/copy", "/dashboard/data?key=wrong"}) {
             var r = ask(HttpMethod.GET, path, null);
             assertEquals(401, r.getStatusCode().value(), path);
             assertFalse(r.getBody().contains("Springfield"));

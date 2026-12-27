@@ -32,7 +32,8 @@ import java.util.stream.Stream;
 /**
  * The music a Facet can play (its play_music): GET /music/songs lists it, [{id, artist, title, folder}],
  * and GET /music/file/{id} is one song. Off until mcp.music.dir names a folder; mcp.music.folders
- * narrows it to some of the folders in there. Only files found by the scan are ever served, by id.
+ * narrows it to some of the folders in there. Copies of the other server's songs (MusicCopy) are listed
+ * too, after its own. Only files found by the scan are ever served, by id.
  * Artist and title come from an MP3's ID3 tag, else from a file name like "Artist - Title.mp3".
  */
 @RestController
@@ -44,31 +45,62 @@ public class MusicController {
             "flac", "audio/flac", "ogg", "audio/ogg", "opus", "audio/ogg");
 
     record Song(String id, String artist, String title, String folder) {}
-    private record Entry(Song song, Path file, long size, long modified) {}
+    private record Entry(Song song, Path file, long size, long modified, boolean own) {}
 
-    private final Path dir;
+    private final Path dir, copies;                       // each null: none
     private final List<String> folders;
     private Map<String, Entry> songs = Map.of();           // by id
     private long scanned;
+    private boolean whole;                                 // the last look could read all of its own folders
 
-    public MusicController(@Value("${mcp.music.dir:}") String dir, @Value("${mcp.music.folders:}") String folders) {
+    public MusicController(String dir, String folders) { this(dir, folders, null); }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public MusicController(@Value("${mcp.music.dir:}") String dir, @Value("${mcp.music.folders:}") String folders,
+                           @Value("${mcp.hub.data-dir:${user.home}/.local/share/facet-mcp}") String dataDir) {
+        this.copies = dataDir == null ? null : Path.of(dataDir, "music-copy").toAbsolutePath().normalize();
         this.dir = dir == null || dir.isBlank() ? null : Path.of(dir.strip()).toAbsolutePath().normalize();
         this.folders = Arrays.stream((folders == null ? "" : folders).split(",")).map(String::strip).filter(s -> !s.isEmpty()).toList();
     }
 
-    boolean on() { return dir != null; }
+    /** A music folder is set, or there are copies to play. */
+    boolean on() { return dir != null || !index().isEmpty(); }
 
-    int count() { return on() ? index().size() : 0; }
+    int count() { return index().size(); }
+
+    Path copies() { return copies; }
+
+    synchronized void rescan() { scanned = 0; }
+
+    synchronized java.util.Set<String> ownIds() {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        index().forEach((id, e) -> { if (e.own()) ids.add(id); });
+        return ids;
+    }
+
+    /** Its own songs for a peer to copy, without the copies: null when a folder of them can't be read now. */
+    synchronized List<Map<String, Object>> own() {
+        rescan();
+        List<Map<String, Object>> out = new ArrayList<>();
+        index().forEach((id, e) -> {
+            if (e.own()) out.add(Map.of("id", id, "path", dir.relativize(e.file()).toString().replace('\\', '/'), "size", e.size(), "modified", e.modified()));
+        });
+        return whole ? out : null;
+    }
+
+    boolean hasOwn() { return dir != null; }
+
+    static boolean plays(Path p) { return TYPES.containsKey(extension(p)); }
 
     @GetMapping("/music/songs")
     public ResponseEntity<Object> list() {
-        if (dir == null) return ResponseEntity.status(404).body(Map.of("said", "No music folder is set up."));
+        if (!on()) return ResponseEntity.status(404).body(Map.of("said", "No music folder is set up."));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(index().values().stream().map(Entry::song).toList());
     }
 
     @GetMapping("/music/file/{id}")
     public ResponseEntity<Resource> file(@PathVariable String id) {
-        Entry e = dir == null ? null : index().get(id);
+        Entry e = index().get(id);
         if (e == null || !Files.isRegularFile(e.file())) return ResponseEntity.notFound().build();
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(TYPES.get(extension(e.file()))))
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate())
@@ -80,33 +112,40 @@ public class MusicController {
         long now = System.currentTimeMillis();
         if (scanned != 0 && now - scanned < RESCAN_MS) return songs;
         Map<String, Entry> found = new LinkedHashMap<>();
-        List<Path> roots = folders.isEmpty() ? List.of(dir) : folders.stream().map(f -> dir.resolve(f).normalize()).filter(p -> p.startsWith(dir)).toList();
-        for (Path root : roots) {
-            if (!Files.isDirectory(root)) continue;
-            List<Path> files;
-            try (Stream<Path> walk = Files.walk(root, 6)) {     // links aren't followed: nothing outside the folder
-                files = walk.filter(p -> TYPES.containsKey(extension(p)) && Files.isRegularFile(p, java.nio.file.LinkOption.NOFOLLOW_LINKS))
-                        .sorted(Comparator.comparing(Path::toString)).toList();
-            } catch (IOException | java.io.UncheckedIOException e) { continue; }
-            for (Path p : files) {
-                try {
-                    long size = Files.size(p), modified = Files.getLastModifiedTime(p).toMillis();
-                    if (size == 0 || size > MAX_BYTES) continue;
-                    String id = id(dir.relativize(p).toString());
-                    Entry had = songs.get(id);
-                    found.put(id, had != null && had.size() == size && had.modified() == modified ? had : new Entry(read(p, id), p, size, modified));
-                } catch (IOException e) { /* gone or unreadable: not listed */ }
-            }
-        }
+        whole = true;
+        if (dir != null) look(dir, folders.isEmpty() ? List.of(dir) : folders.stream().map(f -> dir.resolve(f).normalize()).filter(p -> p.startsWith(dir)).toList(), true, found);
+        if (copies != null && Files.isDirectory(copies)) look(copies, List.of(copies), false, found);
         songs = found;
         scanned = System.currentTimeMillis();
         return songs;
     }
 
-    private Song read(Path p, String id) throws IOException {
+    private void look(Path base, List<Path> roots, boolean own, Map<String, Entry> found) {
+        for (Path root : roots) {
+            if (!Files.isDirectory(root)) { if (own) whole = false; continue; }
+            List<Path> files;
+            try (Stream<Path> walk = Files.walk(root, own ? 6 : 8)) {     // links aren't followed: nothing outside the folder
+                files = walk.filter(p -> TYPES.containsKey(extension(p)) && Files.isRegularFile(p, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                        .sorted(Comparator.comparing(Path::toString)).toList();
+            } catch (IOException | java.io.UncheckedIOException e) { if (own) whole = false; continue; }
+            for (Path p : files) {
+                try {
+                    long size = Files.size(p), modified = Files.getLastModifiedTime(p).toMillis();
+                    if (size == 0 || size > MAX_BYTES) continue;
+                    String id = id(base.relativize(p).toString());
+                    if (found.containsKey(id)) continue;                  // its own, before a copy of it
+                    Entry had = songs.get(id);
+                    found.put(id, had != null && had.file().equals(p) && had.size() == size && had.modified() == modified ? had
+                            : new Entry(read(base, p, id), p, size, modified, own));
+                } catch (IOException e) { if (own) whole = false; /* gone or unreadable: not listed */ }
+            }
+        }
+    }
+
+    private Song read(Path base, Path p, String id) throws IOException {
         String[] tag = extension(p).equals("mp3") ? id3(p) : new String[2];
         String[] name = fromName(p.getFileName().toString());
-        Path in = dir.relativize(p).getParent();
+        Path in = base.relativize(p).getParent();
         boolean tagged = tag[1] != null;
         return new Song(id, tag[0] != null ? tag[0] : tagged ? "" : name[0], tagged ? tag[1] : name[1], in == null ? "" : in.toString().replace('\\', '/'));
     }
