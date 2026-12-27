@@ -1,4 +1,5 @@
 /target/
+/dist/
 /config/application.yml
 /data/
 __pycache__/

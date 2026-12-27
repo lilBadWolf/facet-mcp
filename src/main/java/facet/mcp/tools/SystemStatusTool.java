@@ -67,6 +67,12 @@ public class SystemStatusTool {
         return sb.toString().strip();
     }
 
+    /** The services in mcp.status.services, for the dashboard: name, up, detail. */
+    public List<Map<String, Object>> checks() {
+        List<CompletableFuture<Check>> asked = services.entrySet().stream().map(s -> check(s.getKey(), s.getValue())).toList();
+        return asked.stream().map(CompletableFuture::join).map(c -> Map.<String, Object>of("name", c.name(), "up", c.up(), "detail", c.detail())).toList();
+    }
+
     private CompletableFuture<Check> check(String name, String url) {
         long t0 = System.nanoTime();
         HttpRequest req;
@@ -92,7 +98,13 @@ public class SystemStatusTool {
     }
 
     String host() {
-        StringBuilder sb = new StringBuilder("This server: ");
+        List<String> parts = new ArrayList<>(machine());
+        parts.add("tool server up " + span(ManagementFactory.getRuntimeMXBean().getUptime() / 1000));
+        return "This server: " + String.join("; ", parts) + ".";
+    }
+
+    /** This machine, a few words each: how long it's been up, load, memory, disk, temperature. */
+    public List<String> machine() {
         List<String> parts = new ArrayList<>();
         Double up = firstNumber(read("/proc/uptime"));
         if (up != null) parts.add("up " + span((long) (double) up));
@@ -108,9 +120,7 @@ public class SystemStatusTool {
         }
         Double temp = cpuTemp();
         if (temp != null) parts.add(String.format(Locale.US, "CPU %.0f°C%s", temp, temp >= 85 ? ", running hot" : ""));
-        parts.add("tool server up " + span(ManagementFactory.getRuntimeMXBean().getUptime() / 1000));
-        sb.append(String.join("; ", parts)).append(".");
-        return sb.toString();
+        return parts;
     }
 
     private static String memory() {

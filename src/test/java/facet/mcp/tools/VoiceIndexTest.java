@@ -36,13 +36,13 @@ class VoiceIndexTest {
     void aNewVoiceIsKeptAndKnownAgain() throws Exception {
         Path dir = Files.createTempDirectory("voices");
         VoiceIndex vi = index(dir);
-        VoiceIndex.Heard a = vi.identify(clip("a1", 0, 0, 2.5), "deadPC", List.of());
+        VoiceIndex.Heard a = vi.identify(clip("a1", 0, 0, 2.5), "Desk", List.of());
         assertNotNull(a.id());
         assertNull(a.name());
-        VoiceIndex.Heard again = vi.identify(clip("a2", 0, 0.3, 2.0), "deadPC", List.of());
+        VoiceIndex.Heard again = vi.identify(clip("a2", 0, 0.3, 2.0), "Desk", List.of());
         assertEquals(a.id(), again.id());
         // A different speaker: a second voice.
-        VoiceIndex.Heard b = vi.identify(clip("b1", 4, 0, 2.0), "deadPC", List.of());
+        VoiceIndex.Heard b = vi.identify(clip("b1", 4, 0, 2.0), "Desk", List.of());
         assertNotEquals(a.id(), b.id());
         assertEquals(2, vi.catalog().size());
     }

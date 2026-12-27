@@ -20,6 +20,10 @@
 #     services: ["AI models=http://models.local:1234/v1/models",
 #                "Home Assistant=http://homeassistant.local:8123"]
 #
+#   # The daily backup, on another disk (it holds people's pictures: keep it private).
+#   backup:
+#     dir: "/mnt/other-disk/facet-backups"
+#
 #   # Another facet-mcp to share people, memories and reminders with (same sync-key file on both).
 #   sync:
 #     peers: "http://other-machine.local:8282"

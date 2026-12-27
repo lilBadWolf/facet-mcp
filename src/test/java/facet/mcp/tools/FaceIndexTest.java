@@ -21,6 +21,33 @@ class FaceIndexTest {
     static final String PHOTOS = System.getenv("FACE_TEST_DIR");
 
     @Test
+    void whatIsntAFaceIsntSeenAgain(@TempDir Path dir) throws Exception {
+        assumeTrue(PHOTOS != null && Files.exists(MODELS.resolve("face_recognition_sface_2021dec.onnx")), "no models or photos here");
+        Path faces = Files.createDirectories(dir.resolve("faces"));
+        for (String m : List.of("face_detection_yunet_2023mar.onnx", "face_recognition_sface_2021dec.onnx"))
+            Files.copy(MODELS.resolve(m), faces.resolve(m));
+        FaceIndex idx = new FaceIndex(dir.toString());
+        byte[] lena = Files.readAllBytes(Path.of(PHOTOS, "lena.jpg")), messi = Files.readAllBytes(Path.of(PHOTOS, "messi5.jpg"));
+        int other = idx.identifyAsked(messi, "").size();
+        int people = idx.catalog().size();
+        int id = idx.identify(lena, "Desk").get(0).id();
+        assertEquals("No such picture.", idx.notFace(id, 99));
+        assertEquals("Marked as not a face.", idx.notFace(id, null));
+        assertEquals(people, idx.catalog().size());
+        assertTrue(idx.identify(lena).isEmpty() && idx.peek(lena).isEmpty(), "not seen, not counted");
+        assertEquals(other, idx.identify(messi).size(), "others still are");
+        FaceIndex again = new FaceIndex(dir.toString());
+        assertTrue(again.identify(lena).isEmpty(), "after a restart too");
+        var marked = again.notFaces();
+        assertEquals(1, marked.size());
+        assertEquals("Desk", marked.get(0).get("from"));
+        int n = (Integer) marked.get(0).get("id");
+        assertTrue(again.notFaceImage(n).isPresent());
+        assertTrue(again.faceAfterAll(n));
+        assertEquals(1, again.identify(lena).size(), "a face after all");
+    }
+
+    @Test
     void catalogsNamesAndKnowsAgain(@TempDir Path dir) throws Exception {
         assumeTrue(PHOTOS != null && Files.exists(MODELS.resolve("face_recognition_sface_2021dec.onnx")), "no models or photos here");
         Path faces = Files.createDirectories(dir.resolve("faces"));

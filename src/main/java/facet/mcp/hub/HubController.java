@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Plain HTTP next to MCP: /stats (what the bots call, how fast, how often it fails) and
+ * Plain HTTP next to MCP: /stats (what the bots call, how fast, how often it fails; needs the admin key) and
  * /reminders/claim, which Facet polls to speak reminders that have come due, and /facets/hello,
  * where a Facet checks in so messages kept for its persona reach it at once, /facets/claim (the
  * same, and the messages for the app and browsers, and who else is on) and /facets/announce.

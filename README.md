@@ -11,13 +11,18 @@ home?"*, *"remind me at six"*, *"where did I leave my keys?"* and *"will it rain
 
 **Raspberry Pi (64-bit) or a Debian or Ubuntu machine:**
 
+Download `facet-mcp-<version>.tar.gz` from the [latest release](https://github.com/lilBadWolf/facet-mcp/releases/latest), then:
+
 ```sh
+tar -xzf facet-mcp-*.tar.gz
+cd facet-mcp-*/
 ./install.sh
 ```
 
-It installs Java if it's missing, builds the server, starts it as a service on port 8282 (and at
-every boot), makes its keys, and fetches the face models. `./install.sh --help` has the options.
-Run it again to update.
+It installs Java if it's missing, starts the server as a service on port 8282 (and at every boot),
+makes its keys, and fetches the face models. `./install.sh --help` has the options. To update, do the
+same with the newer release. From a copy of this repository it's the same script: it builds the
+server first.
 
 **Docker (Linux):**
 
@@ -28,7 +33,9 @@ docker compose up -d --build
 **Anywhere else with Java 21:** `./mvnw package`, then `java -jar target/facet-mcp.jar`.
 
 Then in Facet: **Settings → Tool servers**, and add `http://<that machine>.local:8282/voice/sse`.
-The People page asks for the admin key, which is in `~/.config/facet-mcp/admin-key` (in Docker:
+
+To see whether everything works, open `http://<that machine>.local:8282/`: the dashboard. It and
+Facet's People page ask for the admin key, which is in `~/.config/facet-mcp/admin-key` (in Docker:
 `docker compose exec facet-mcp cat /config/admin-key`).
 
 ## What it does
@@ -46,6 +53,31 @@ The People page asks for the admin key, which is in `~/.config/facet-mcp/admin-k
 
 It also serves Facet's pages: the People catalog, check-ins and greetings, Integrations, and
 pictures sized for the boards.
+
+## Dashboard
+
+At `http://<that machine>.local:8282/`: what's working, what isn't and what to do about it, which
+Facets are on, how much is kept, which tools get used, how fast they are and the latest calls. It
+needs the admin key, as the latest calls show what was asked. The key stays in that browser until
+you choose *Forget the key*.
+
+## Backup
+
+Once a day it puts a copy of the database and your notes in `~/.local/share/facet-mcp/backups` (in
+Docker, `/data/backups`) and keeps the newest seven. *Back up now* on the dashboard makes one right away. They're on the same
+disk, so for a disk that dies, set `mcp.backup.dir` to another one. They hold people's pictures and
+the Home Assistant token: keep them private. Your keys and settings (`~/.config/facet-mcp`) aren't in
+them.
+
+To go back to one:
+
+```sh
+systemctl --user stop facet-mcp
+cd ~/.local/share/facet-mcp
+mkdir -p before && mv facet.db* before/
+unzip -o backups/facet-<date>.zip
+systemctl --user start facet-mcp
+```
 
 ## Settings
 
@@ -77,7 +109,7 @@ Restart after a change: `systemctl --user restart facet-mcp`.
   use those tools. Don't forward its port to the internet.
 - Everything it keeps is in `~/.local/share/facet-mcp`: memories, reminders, and for each person the
   small cropped face pictures (and voice clips) they're known by. No whole pictures are kept.
-- The People pages need the admin key. Deleting somebody there deletes their pictures and clips.
+- The People pages, the dashboard and `/stats` need the admin key. Deleting somebody there deletes their pictures and clips.
 - Each character also has memories of its own: a diary its Facet writes after a conversation
   (`POST /diary`, open to the home network like the other calls Facets make), and what it was told in
   confidence. Only that character recalls them; you see them all on the People page.
@@ -96,6 +128,10 @@ The face tests run when the models are there and `FACE_TEST_DIR` has OpenCV's sa
 
 A new tool is a `@Service` with `@Tool` methods in `tools/`, added to `McpServerConfig`, and named in
 the voice endpoint's list in `application.yml` if the Facets should have it.
+
+**A release:** put the new version in `pom.xml` and `RELEASE.md`, push, then push a tag with it
+(`git tag v0.1.0 && git push origin v0.1.0`). GitHub tests it, builds it and publishes it. An
+ordinary push only runs the tests.
 
 ## License
 

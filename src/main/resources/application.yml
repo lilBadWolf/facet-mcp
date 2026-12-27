@@ -95,6 +95,11 @@ mcp:
             "read_article=1800", "plex_recently_added=300"]
     # Where memory, notes, reminders, people and the call log live.
     data-dir: "${user.home}/.local/share/facet-mcp"
+  # Once a day, a copy of the database and the notes (facet-<date>.zip) in dir (empty = "backups" in the
+  # data folder). keep = how many stay; 0 = none are made.
+  backup:
+    dir: ""
+    keep: 7
   # Services system_status checks ("Name=url"; any HTTP answer counts as up).
   status:
     services: []

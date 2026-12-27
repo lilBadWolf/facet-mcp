@@ -1,0 +1,30 @@
+name: release
+# A tag like v0.1.0 (the version in pom.xml): tests, builds, and publishes facet-mcp-<version>.tar.gz,
+# which holds the built server and its installer. RELEASE.md is the notes. An ordinary push releases nothing.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: the tag is the version in pom.xml
+        run: |
+          V="$(./mvnw -q -B help:evaluate -Dexpression=project.version -DforceStdout)"
+          [ "v$V" = "$GITHUB_REF_NAME" ] || { echo "pom.xml says $V, the tag $GITHUB_REF_NAME"; exit 1; }
+          echo "V=$V" >> "$GITHUB_ENV"
+      - run: ./mvnw -q -B package
+      - run: ./pack.sh "$V"
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "facet-mcp $V" --notes-file RELEASE.md --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}

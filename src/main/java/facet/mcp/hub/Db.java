@@ -73,6 +73,7 @@ public final class Db {
                 s.execute("CREATE INDEX IF NOT EXISTS shots_person ON shots (person)");
                 s.execute("CREATE TABLE IF NOT EXISTS face_images (person INTEGER NOT NULL, file INTEGER NOT NULL, jpeg BLOB NOT NULL, "
                         + "PRIMARY KEY (person, file))");
+                s.execute("CREATE TABLE IF NOT EXISTS not_faces (id INTEGER PRIMARY KEY, at INTEGER, src TEXT, v BLOB NOT NULL, jpeg BLOB)");
                 s.execute("CREATE TABLE IF NOT EXISTS room_cams (camera TEXT PRIMARY KEY COLLATE NOCASE, room TEXT, at INTEGER NOT NULL DEFAULT 0, "
                         + "summary TEXT, epoch INTEGER NOT NULL DEFAULT 0, note TEXT)");
                 s.execute("CREATE TABLE IF NOT EXISTS room_things (id INTEGER PRIMARY KEY, camera TEXT NOT NULL COLLATE NOCASE, names TEXT NOT NULL, "

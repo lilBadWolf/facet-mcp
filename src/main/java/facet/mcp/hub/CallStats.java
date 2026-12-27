@@ -73,6 +73,10 @@ public class CallStats {
             if (Files.exists(file) && Files.size(file) > MAX_LOG) {
                 Files.move(file, file.resolveSibling("calls.jsonl.1"), StandardCopyOption.REPLACE_EXISTING);
             }
+            if (!Files.exists(file)) try {           // the arguments are what people asked for: owner-only
+                Files.createFile(file, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                        java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")));
+            } catch (UnsupportedOperationException ignored) { /* not a POSIX file system */ }
             Files.writeString(file, json.writeValueAsString(c) + "\n",
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException e) {

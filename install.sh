@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs facet-mcp as a service of this user on Debian, Ubuntu or Raspberry Pi OS (64-bit).
 #
-#   ./install.sh                  build it if needed, install and start it on port 8282
+#   ./install.sh                  install and start it on port 8282 (from the source: builds it first)
 #   ./install.sh --port 8283      on another port
 #   ./install.sh --voices         also the voice helper (who is speaking; about 1.5 GB)
 #   ./install.sh --jar FILE       use this jar instead of building one
@@ -55,6 +55,9 @@ packages() {   # installs the ones named that are missing
   sudo apt-get update -q && sudo apt-get install -y --no-install-recommends "${need[@]}"
 }
 major() { "$1" -version 2>&1 | grep -oE '[0-9]+' | head -1; }
+
+# A release has the built server beside this script; the source doesn't.
+[ -n "$JAR" ] || [ ! -f facet-mcp.jar ] || JAR=facet-mcp.jar
 
 # --- what it needs
 command -v apt-get >/dev/null || die "This installer knows Debian, Ubuntu and Raspberry Pi OS. Elsewhere: use Docker."
@@ -161,7 +164,8 @@ for _ in $(seq 60); do
 facet-mcp is running.
 
   In Facet, Settings, Tool servers, add:   http://$(hostname).local:$PORT/voice/sse
-  The admin key (for the People page) is in:   $CONF/admin-key
+  Its dashboard (is everything working?):  http://$(hostname).local:$PORT/
+  The admin key, for that and the People page, is in:   $CONF/admin-key
   Your settings:   $CONF/application.yml   (then: systemctl --user restart facet-mcp)
 
 It's fetching the face models in the background the first time (about 50 MB).

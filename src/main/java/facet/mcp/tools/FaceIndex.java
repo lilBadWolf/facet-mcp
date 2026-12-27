@@ -43,7 +43,8 @@ import java.util.stream.Collectors;
  * "shot", kept with a small cropped picture of that face (its reference picture) so the People
  * page can show what each was learned from, and a wrong one can be removed or moved to the right
  * person. No whole pictures are kept. The faces in the last look are remembered for LAST_KEEP so
- * face_remember can name one. Unnamed entries not seen for UNNAMED_KEEP are dropped.
+ * face_remember can name one. Things the finder takes for a face (a picture, a lamp) can be marked as not a
+ * face on the People page: whatever looks like one of those from then on isn't seen at all. Unnamed entries not seen for UNNAMED_KEEP are dropped.
  */
 @Service
 public class FaceIndex {
@@ -56,6 +57,8 @@ public class FaceIndex {
     static final int NEW_MIN_PX = 64;            // and it's big
     static final float NAME_SCORE = 0.6f;        // the least a face can be and still be known again
     static final int NAME_MIN_PX = 40;
+    static final double NOT_FACE = 0.5;          // this like something marked "not a face", and more than like anyone: it isn't one
+    static final int MAX_NOT_FACES = 300;
     static final int MAX_SHOTS = 20, MAX_ENTRIES = 300;
     static final Duration LAST_KEEP = Duration.ofMinutes(3), UNNAMED_KEEP = Duration.ofDays(30);
 
@@ -86,6 +89,8 @@ public class FaceIndex {
     private final Path dir;
     private final ObjectMapper json = new ObjectMapper();
     private final List<Person> people = new ArrayList<>();
+    /** Marked "not a face": id -> its fingerprint. */
+    private final Map<Integer, float[]> notFaces = new LinkedHashMap<>();
     private FaceDetectorYN finder;
     private FaceRecognizerSF prints;
     private boolean tried, ok, said;
@@ -102,7 +107,7 @@ public class FaceIndex {
     public FaceIndex(@Value("${mcp.hub.data-dir:${user.home}/.local/share/facet-mcp}") String dataDir) {
         this.dir = Path.of(dataDir, "faces");          // the models; the catalog is in the database
         this.db = facet.mcp.hub.Db.at(dataDir);
-        if (!db.movedIn("faces/people.json")) moveIn();
+        if (!db.movedIn("faces/people.json")) { moveIn(); loadNotFaces(); }
         else load();
     }
 
@@ -154,7 +159,22 @@ public class FaceIndex {
                 log.warn("Couldn't read the face catalog: {}", e.getMessage());
             }
         }
+        loadNotFaces();
     }
+
+    private void loadNotFaces() {
+        notFaces.clear();
+        synchronized (db) {
+            try (var st = db.conn().createStatement(); var r = st.executeQuery("SELECT id, v FROM not_faces ORDER BY id")) {
+                while (r.next()) notFaces.put(r.getInt(1), facet.mcp.hub.Db.floats(r.getBytes(2)));
+            } catch (java.sql.SQLException e) {
+                log.warn("Couldn't read what isn't a face: {}", e.getMessage());
+            }
+        }
+    }
+
+    /** How like something marked "not a face" a fingerprint is (-1: nothing marked). */
+    private double likeNotFace(float[] v) { return notFaces.values().stream().mapToDouble(n -> dot(v, n)).max().orElse(-1); }
 
     /** Peer sync (hub.Sync): changes the tables under the catalog's lock, then reads them again,
      *  so a save from memory can't undo them. */
@@ -271,6 +291,8 @@ public class FaceIndex {
                     if (c > score) { score = c; best = p; }
                 }
             }
+            double not = likeNotFace(v);
+            if (not >= NOT_FACE && not > score) continue;                        // seen before, and it isn't a face
             double cx = (r[0] + r[2] / 2) / img.cols();
             double[] box = { r[0] / img.cols(), r[1] / img.rows(), r[2] / img.cols(), r[3] / img.rows() };
             String where = cx < 0.33 ? "on the left" : cx > 0.67 ? "on the right" : "in the middle";
@@ -584,6 +606,70 @@ public class FaceIndex {
         if (p.shots.isEmpty()) { people.remove(p); save(); return "Removed (that was the last picture, so the face is gone)."; }
         save();
         return "Removed.";
+    }
+
+    /**
+     * What the finder took for a face isn't one: the entry (file null: all its pictures) or one picture of it goes, and
+     * whatever looks like it isn't seen as a face any more. Unnamed entries that look like it go along.
+     */
+    public synchronized String notFace(int id, Integer file) {
+        Person p = byId(id).orElse(null);
+        if (p == null) return "No such face.";
+        List<Shot> wrong = p.shots.stream().filter(s -> file == null || s.file == file).toList();
+        if (wrong.isEmpty()) return "No such picture.";
+        long now = System.currentTimeMillis();
+        for (Shot s : wrong) reject(p, s, now);
+        p.shots.removeAll(wrong);
+        if (p.shots.isEmpty()) people.remove(p);
+        int more = 0;
+        for (Person x : new ArrayList<>(people)) {
+            if (x == p || x.name != null || !x.shots.stream().allMatch(s -> wrong.stream().anyMatch(w -> dot(s.v, w.v) >= NOT_FACE))) continue;
+            for (Shot s : x.shots) reject(x, s, now);
+            people.remove(x);
+            more++;
+        }
+        sql("DELETE FROM not_faces WHERE id NOT IN (SELECT id FROM not_faces ORDER BY at DESC, id DESC LIMIT ?)", MAX_NOT_FACES);
+        loadNotFaces();
+        last = List.of();
+        lastPrints = List.of();
+        save();
+        return "Marked as not a face" + (more == 0 ? "." : ", with " + more + " more like it.");
+    }
+
+    private void reject(Person p, Shot s, long now) {
+        sql("INSERT INTO not_faces (at, src, v, jpeg) VALUES (?, ?, ?, ?)", now, s.from, facet.mcp.hub.Db.blob(s.v), shotImage(p.id, s.file).orElse(null));
+    }
+
+    /** What was marked as not a face, newest first (for the People page). */
+    public List<Map<String, Object>> notFaces() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        synchronized (db) {
+            try (var st = db.conn().createStatement();
+                 var r = st.executeQuery("SELECT id, at, src, jpeg IS NOT NULL FROM not_faces ORDER BY at DESC, id DESC")) {
+                while (r.next()) out.add(Map.of("id", r.getInt(1), "at", r.getLong(2), "from", r.getString(3) == null ? "" : r.getString(3), "picture", r.getBoolean(4)));
+            } catch (java.sql.SQLException e) {
+                log.warn("Couldn't read what isn't a face: {}", e.getMessage());
+            }
+        }
+        return out;
+    }
+
+    public Optional<byte[]> notFaceImage(int id) {
+        synchronized (db) {
+            try (var p = db.conn().prepareStatement("SELECT jpeg FROM not_faces WHERE id = ?")) {
+                p.setInt(1, id);
+                try (var r = p.executeQuery()) { return r.next() ? Optional.ofNullable(r.getBytes(1)) : Optional.empty(); }
+            } catch (java.sql.SQLException e) {
+                return Optional.empty();
+            }
+        }
+    }
+
+    /** It was a face after all: seen again from the next look on. */
+    public synchronized boolean faceAfterAll(int id) {
+        boolean gone = sql("DELETE FROM not_faces WHERE id = ?", id) > 0;
+        loadNotFaces();
+        return gone;
     }
 
     /** Moves one shot to someone else: by name (a new person if nobody has it), or to an entry by id. */

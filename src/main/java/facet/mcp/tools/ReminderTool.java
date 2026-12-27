@@ -213,6 +213,9 @@ public class ReminderTool {
         }
     }
 
+    /** How many are still to come. */
+    public synchronized long waiting() { return load().stream().filter(r -> r.delivered() == null).count(); }
+
     private List<Reminder> load() {
         return JsonFile.read(file, Reminder.class);
     }

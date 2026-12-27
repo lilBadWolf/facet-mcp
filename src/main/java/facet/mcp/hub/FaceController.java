@@ -23,7 +23,8 @@ import java.util.Map;
  * POST /faces/{id} {"name": "Sam"} (a name another entry has merges them), DELETE /faces/{id},
  * and each reference picture: GET /faces/{id}/{file}.jpg, DELETE /faces/{id}/{file},
  * POST /faces/{id}/{file}/move {"name": "Ana"} or {"to": 7}; and POST /faces/enroll?name= (a JPEG: a
- * reference picture added by hand, a new person when nobody has the name).
+ * reference picture added by hand, a new person when nobody has the name). What was never a face: POST
+ * /faces/{id}/notface or /faces/{id}/{file}/notface, GET /faces/not and /faces/not/{n}.jpg, DELETE /faces/not/{n}.
  */
 @RestController
 public class FaceController {
@@ -93,12 +94,23 @@ public class FaceController {
         return Map.of("ok", said.startsWith("Noted"), "said", said.startsWith("Already") ? "Already in the diary." : said);
     }
 
-    /** POST /memories {"text": "Sam loves horses", "about": "Sam"}: a fact added by hand. */
+    /** POST /memories {"text": "Sam loves horses", "about": "Sam"}: a fact added by hand. With "persona" (and no
+     *  "about" needed): a line in that character's own diary, "keep" unless false. */
     @PostMapping("/memories")
     public Map<String, Object> addMemory(@RequestBody Map<String, Object> body) {
         String text = body.get("text") instanceof String t ? t : "", about = body.get("about") instanceof String a ? a : "";
+        if (body.get("persona") instanceof String p && !p.isBlank() && p.length() <= 100)
+            return Map.of("said", memory.moment(p, text, about, null, !Boolean.FALSE.equals(body.get("keep"))));
         if (text.isBlank() || text.length() > 300 || about.isBlank()) return Map.of("said", "A fact (up to 300 characters) and who it's about are needed.");
         return Map.of("said", memory.remember(text, null, about));
+    }
+
+    /** POST /memories/{id} {"text", "keep", "was"}: other words, or whether a diary line stays (was: the words shown). */
+    @PostMapping("/memories/{id}")
+    public Map<String, Object> editMemory(@PathVariable int id, @RequestBody Map<String, Object> body) {
+        String said = memory.edit(id, body.get("text") instanceof String t ? t : null, body.get("keep") instanceof Boolean k ? k : null,
+                body.get("was") instanceof String w ? w : null);
+        return Map.of("ok", !said.startsWith("Error"), "said", said.replaceFirst("^Error: ", ""));
     }
 
     /** DELETE /memories/{id}: forget one. */
@@ -144,6 +156,28 @@ public class FaceController {
         String said = faces.removeShot(id, file);
         return Map.of("ok", said.startsWith("Removed"), "said", said);
     }
+
+    /** Not a face at all: ignored from now on, with whatever looks like it. */
+    @PostMapping("/faces/{id}/notface")
+    public Map<String, Object> notFace(@PathVariable int id) { return notFace(id, null); }
+
+    @PostMapping("/faces/{id}/{file}/notface")
+    public Map<String, Object> notFace(@PathVariable int id, @PathVariable Integer file) {
+        String said = faces.notFace(id, file);
+        return Map.of("ok", said.startsWith("Marked"), "said", said);
+    }
+
+    @GetMapping("/faces/not")
+    public Map<String, Object> notFaces() { return Map.of("not", faces.notFaces()); }
+
+    @GetMapping(value = "/faces/not/{n}.jpg", produces = MediaType.IMAGE_JPEG_VALUE)
+    public ResponseEntity<byte[]> notFaceImage(@PathVariable int n) {
+        return faces.notFaceImage(n).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
+    }
+
+    /** It was a face after all. */
+    @DeleteMapping("/faces/not/{n}")
+    public Map<String, Object> faceAfterAll(@PathVariable int n) { return Map.of("ok", faces.faceAfterAll(n)); }
 
     /** Someone else's picture: {"name": "Ana"} (new if nobody has it) or {"to": 7}. */
     @PostMapping("/faces/{id}/{file}/move")

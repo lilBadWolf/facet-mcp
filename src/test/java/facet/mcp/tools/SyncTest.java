@@ -81,6 +81,37 @@ class SyncTest {
     }
 
     @Test
+    void whatIsntAFaceTravelsAndSoDoesTakingItBack() throws Exception {
+        Side A = side(a), B = side(b);
+        synchronized (A.db()) {
+            try (var p = A.db().conn().prepareStatement("INSERT INTO not_faces (at, src, v, jpeg) VALUES (5, 'Desk', ?, ?)")) {
+                p.setBytes(1, Db.blob(new float[128])); p.setBytes(2, new byte[]{1, 2}); p.executeUpdate();
+            }
+        }
+        feed(A, B);
+        assertEquals("Desk", B.faces().notFaces().get(0).get("from"));
+        int n = (Integer) B.faces().notFaces().get(0).get("id");
+        assertArrayEquals(new byte[]{1, 2}, B.faces().notFaceImage(n).orElseThrow());
+        Thread.sleep(5);
+        B.faces().faceAfterAll(n);
+        feed(B, A);
+        assertTrue(A.faces().notFaces().isEmpty());
+    }
+
+    @Test
+    void anEditedMemoryTravels() throws Exception {
+        Side A = side(a), B = side(b);
+        A.memory().moment("ada", "Lena and I had tea.", "Lena", "Kitchen", false);
+        feed(A, B);
+        Thread.sleep(5);
+        assertEquals("Saved.", A.memory().edit(1, "Lena and I had coffee.", true, null));
+        feed(A, B);
+        assertEquals(1, B.memory().own().get("ada").size());
+        assertEquals("Lena and I had coffee.", B.memory().own().get("ada").get(0).text());
+        assertEquals("keep", B.memory().own().get("ada").get(0).kind());
+    }
+
+    @Test
     void peopleMemoriesAndRemindersTravelBothWaysAndDeletionsFollow() throws Exception {
         Side A = side(a), B = side(b);
         addPerson(A.db(), "Lena", new byte[]{1, 2, 3});

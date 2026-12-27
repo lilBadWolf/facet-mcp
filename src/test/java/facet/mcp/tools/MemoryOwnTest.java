@@ -38,6 +38,32 @@ class MemoryOwnTest {
     }
 
     @Test
+    void editedOnThePeoplePage() throws Exception {
+        MemoryTool m = new MemoryTool(dir.toString(), new MemoryMeaningTest.Topics());
+        m.remember("The user's dog is called Biscuit.", null, "Sam");
+        m.moment("house", "Sam lost at chess.", "Sam", "Office", false);
+        assertThat(m.edit(1, " The user's dog is called Rex. ", null, "The user's dog is called Biscuit.")).isEqualTo("Saved.");
+        assertThat(m.recall("walk", null, 5)).contains("Rex").contains("about Sam").doesNotContain("Biscuit");
+        assertThat(m.edit(1, "Something else.", null, "The user's dog is called Biscuit.")).startsWith("Error");   // an old page
+        assertThat(m.edit(1, null, true, null)).startsWith("Error");                 // a fact doesn't fade
+        assertThat(m.edit(9, "x", null, null)).startsWith("Error");
+        assertThat(m.edit(2, " ", null, null)).startsWith("Error");
+        assertThat(m.edit(2, "x".repeat(301), null, null)).startsWith("Error");
+        assertThat(m.edit(2, null, true, null)).isEqualTo("Saved.");
+        sql("UPDATE memories SET created = '2026-01-02' WHERE id = 2");
+        MemoryTool later = new MemoryTool(dir.toString());
+        assertThat(later.own().get("house")).singleElement().satisfies(x -> {
+            assertThat(x.text()).isEqualTo("Sam lost at chess.");
+            assertThat(x.kind()).isEqualTo("keep");
+            assertThat(x.place()).isEqualTo("Office");
+        });
+        assertThat(later.edit(2, null, false, null)).isEqualTo("Saved.");
+        assertThat(new MemoryTool(dir.toString()).own()).isEmpty();                  // it may fade now, and is old enough to
+        sql("UPDATE memories SET kind = 'old' WHERE id = 1");
+        assertThat(m.edit(1, "x", null, null)).startsWith("Error");
+    }
+
+    @Test
     void onlyADiaryIsStillSomething() {
         MemoryTool m = new MemoryTool(dir.toString());
         m.moment("house", "We talked about whales.", null, null, null);

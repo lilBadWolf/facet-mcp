@@ -33,7 +33,7 @@ import java.util.Set;
  * A fact can be about a person (about: their name, as in the People catalog), given by the persona
  * or found in the fact when it names someone the catalog knows. Recall can ask for the facts
  * about the people in the room too, so every persona gets to know each of them; the People page
- * lists, adds and removes a person's facts (GET/POST /memories, DELETE /memories/{id}).
+ * lists, adds, edits and removes a person's facts (GET/POST /memories, POST/DELETE /memories/{id}).
  *
  * A character's own memories (a persona set) are nobody else's: a fact told to it in confidence
  * (recalled only by it, and only with that person there), and its diary, what it did and said with
@@ -419,6 +419,22 @@ public class MemoryTool {
         for (Memory m : query("WHERE about IS NOT NULL"))
             out.merge(m.about().toLowerCase(Locale.ROOT), 1, Integer::sum);
         return out;
+    }
+
+    /**
+     * Edited by hand on the People page: other words, or a diary line that stays (keep) or may fade. was: the words the
+     * page showed, so a number that belongs to another memory by now isn't changed. Null for what stays as it is.
+     */
+    public synchronized String edit(int id, String text, Boolean keep, String was) {
+        Memory m = query("WHERE id = ?", id).stream().findFirst().orElse(null);
+        if (m == null || was != null && !was.equals(m.text())) return "Error: that memory has changed or gone since; refresh the page";
+        if (m.old()) return "Error: that one is no longer true; add a new one instead";
+        if (keep != null && !m.moment()) return "Error: only diary memories fade";
+        String t = text == null ? m.text() : text.strip();
+        if (t.isEmpty() || t.length() > 300) return "Error: up to 300 characters, and not empty";
+        String kind = keep == null ? m.kind() : keep ? "keep" : "moment";
+        update("UPDATE memories SET text = ?, kind = ? WHERE id = ?", t, kind, id);      // its vector is made again when it's next needed
+        return "Saved.";
     }
 
     /** Someone was renamed (or merged) on the People page: their facts follow the name. */

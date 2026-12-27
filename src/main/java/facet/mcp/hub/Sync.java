@@ -79,7 +79,7 @@ public class Sync {
 
     /** Parents before their children: a picture needs its person, a recording its voice. */
     static final List<String> KINDS = List.of("person", "voice", "memory", "reminder", "message", "shot", "clip",
-            "roomcam", "roomthing");
+            "roomcam", "roomthing", "notface");
     static final Duration PEER_FRESH = Duration.ofMinutes(3);
     static final int PAGE_ITEMS = 200;
     static final long PAGE_BYTES = 8L << 20;
@@ -317,6 +317,11 @@ public class Sync {
             case "message" -> {
                 for (JsonNode el : array(db.doc(MESSAGES))) out.put(messageKey(el), asMap(el));
             }
+            case "notface" -> each("SELECT id, at, src, v, jpeg FROM not_faces ORDER BY id", r -> {
+                Map<String, Object> p = new TreeMap<>();
+                p.put("at", r.getLong(2)); p.put("src", r.getString(3)); p.put("v", b64(r.getBytes(4))); p.put("jpeg", b64(r.getBytes(5)));
+                out.put(String.valueOf(r.getInt(1)), p);
+            });
             case "roomcam" -> each("SELECT camera, room, at, summary, epoch FROM room_cams ORDER BY camera", r -> {   // its note is this server's own
                 Map<String, Object> p = new TreeMap<>();
                 p.put("camera", r.getString(1)); p.put("room", r.getString(2)); p.put("at", r.getLong(3));
@@ -610,6 +615,13 @@ public class Sync {
                     }
                 }
             }
+            case "notface" -> faces.syncApply(() -> {
+                synchronized (db) {
+                    if (key != null) exec("DELETE FROM not_faces WHERE id = ?", Integer.parseInt(key));
+                    exec("INSERT INTO not_faces (at, src, v, jpeg) VALUES (?, ?, ?, ?)", num(p.get("at")), p.get("src"), unb64(p.get("v")), unb64(p.get("jpeg")));
+                    out.set(one("SELECT last_insert_rowid()"));
+                }
+            });
             case "roomcam" -> {
                 exec("INSERT INTO room_cams (camera, room, at, summary, epoch) VALUES (?, ?, ?, ?, ?) ON CONFLICT (camera) DO UPDATE SET "
                         + "camera = excluded.camera, room = excluded.room, at = excluded.at, summary = excluded.summary, epoch = excluded.epoch, note = NULL",
@@ -682,6 +694,7 @@ public class Sync {
                     exec("DELETE FROM memory_vectors WHERE id = ?", Integer.parseInt(key));
                 }
             }
+            case "notface" -> faces.syncApply(() -> exec("DELETE FROM not_faces WHERE id = ?", Integer.parseInt(key)));
             case "roomcam" -> exec("DELETE FROM room_cams WHERE camera = ?", key);
             case "roomthing" -> exec("DELETE FROM room_things WHERE id = ?", Long.parseLong(key));
             case "reminder" -> reminders.syncDoc(text -> {

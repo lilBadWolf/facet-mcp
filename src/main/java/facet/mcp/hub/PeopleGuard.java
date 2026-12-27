@@ -13,7 +13,8 @@ import java.security.MessageDigest;
 
 /**
  * The People catalog (faces, their pictures, voices and their recordings, and what the Facets
- * remember about each person) and the room memory's switches (/rooms) need the admin endpoint's key: Authorization: Bearer <key>, or
+ * remember about each person) the room memory's switches (/rooms), and the
+ * dashboard's numbers and /stats (the latest calls carry what was asked) need the admin endpoint's key: Authorization: Bearer <key>, or
  * ?key= for a picture or recording the page shows with an img or audio tag. Left open are the two
  * calls each Facet makes with no admin key: POST /faces/identify and POST /voices/identify, which
  * only answer who is in a picture or a recording.
@@ -35,7 +36,8 @@ public class PeopleGuard implements WebMvcConfigurer, HandlerInterceptor {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this)
-                .addPathPatterns("/faces", "/faces/**", "/memories", "/memories/**", "/voices", "/voices/**", "/rooms", "/rooms/**")
+                .addPathPatterns("/faces", "/faces/**", "/memories", "/memories/**", "/voices", "/voices/**", "/rooms", "/rooms/**",
+                        "/dashboard/**", "/stats")
                 .excludePathPatterns("/faces/identify", "/voices/identify");
     }
 

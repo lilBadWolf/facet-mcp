@@ -118,6 +118,8 @@ public class NotesTool {
 
     // ---- storage ---------------------------------------------------------------------------
 
+    public synchronized int count() { return all().size(); }
+
     List<Note> all() {
         if (!Files.isDirectory(dir)) return new ArrayList<>();
         try (Stream<Path> s = Files.list(dir)) {

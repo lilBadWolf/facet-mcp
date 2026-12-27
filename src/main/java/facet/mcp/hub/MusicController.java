@@ -56,6 +56,10 @@ public class MusicController {
         this.folders = Arrays.stream((folders == null ? "" : folders).split(",")).map(String::strip).filter(s -> !s.isEmpty()).toList();
     }
 
+    boolean on() { return dir != null; }
+
+    int count() { return on() ? index().size() : 0; }
+
     @GetMapping("/music/songs")
     public ResponseEntity<Object> list() {
         if (dir == null) return ResponseEntity.status(404).body(Map.of("said", "No music folder is set up."));
