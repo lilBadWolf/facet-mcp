@@ -27,6 +27,6 @@ jobs:
       - run: docker build -t facet-mcp .
       - name: it starts and answers
         run: |
-          docker run -d --name t -p 8282:8282 facet-mcp
+          docker run -d --name facet-mcp -p 8282:8282 facet-mcp
           for i in $(seq 60); do curl -fs localhost:8282/actuator/health && exit 0; sleep 2; done
-          docker logs t; exit 1
+          docker logs facet-mcp; exit 1
