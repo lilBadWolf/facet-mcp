@@ -61,6 +61,60 @@ class DashboardTest {
         for (JsonNode h : d.path("health")) if (!"ok".equals(h.path("state").asText())) assertFalse(h.path("fix").asText().isEmpty(), h.toString());
     }
 
+    private JsonNode send(HttpMethod how, String path, String body) throws Exception {
+        HttpHeaders h = new HttpHeaders();
+        h.setBearerAuth(Files.readString(Path.of(config, "admin-key")).strip());
+        h.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        return new ObjectMapper().readTree(web.exchange(path, how, new HttpEntity<>(body, h), String.class).getBody());
+    }
+
+    @Test
+    void whatItKeepsNeedsTheKeyAndCanBeChanged() throws Exception {
+        assertEquals(200, ask(HttpMethod.GET, "/kept.js", null).getStatusCode().value());
+        for (String path : new String[]{"/dashboard/memories", "/dashboard/notes", "/dashboard/reminders"}) {
+            assertEquals(401, ask(HttpMethod.GET, path, null).getStatusCode().value(), path);
+            assertEquals(401, ask(HttpMethod.POST, path, null).getStatusCode().value(), path);
+        }
+        assertEquals(401, ask(HttpMethod.DELETE, "/dashboard/notes?id=x", null).getStatusCode().value());
+
+        // a memory about nobody in particular, one about somebody, and a character's own apart from them
+        assertTrue(send(HttpMethod.POST, "/dashboard/memories", "{\"text\":\"The spare key is in the shed\"}").path("ok").asBoolean());
+        assertTrue(send(HttpMethod.POST, "/dashboard/memories", "{\"text\":\"Robin loves horses\",\"about\":\"Robin\"}").path("ok").asBoolean());
+        assertFalse(send(HttpMethod.POST, "/dashboard/memories", "{\"text\":\" \"}").path("ok").asBoolean());
+        send(HttpMethod.POST, "/memories", "{\"text\":\"I beat them at chess\",\"persona\":\"house\"}");
+        JsonNode m = send(HttpMethod.GET, "/dashboard/memories", null);
+        assertEquals(2, m.path("shared").size());
+        assertEquals("Robin", m.path("shared").get(0).path("about").asText());
+        assertEquals(1, m.path("own").path("house").size());
+
+        // a note: made, renamed in place, not over a newer one, never by a close match
+        JsonNode n = send(HttpMethod.POST, "/dashboard/notes", "{\"title\":\"Packing list\",\"text\":\"socks\"}").path("note");
+        assertFalse(send(HttpMethod.POST, "/dashboard/notes", "{\"title\":\"packing LIST\",\"text\":\"other\"}").path("ok").asBoolean());
+        JsonNode r = send(HttpMethod.POST, "/dashboard/notes", "{\"id\":\"packing-list\",\"title\":\"Trip\",\"text\":\"socks\\nhat\",\"seen\":" + n.path("modified") + "}");
+        assertTrue(r.path("ok").asBoolean(), r.toString());
+        JsonNode late = send(HttpMethod.POST, "/dashboard/notes", "{\"id\":\"packing-list\",\"title\":\"Trip\",\"text\":\"lost\",\"seen\":1}");
+        assertFalse(late.path("ok").asBoolean());
+        assertEquals("socks\nhat", late.path("note").path("text").asText());
+        assertFalse(send(HttpMethod.DELETE, "/dashboard/notes?id=packing", null).path("ok").asBoolean());
+        assertFalse(send(HttpMethod.DELETE, "/dashboard/notes?id=../admin-key", null).path("ok").asBoolean());
+        assertEquals(1, send(HttpMethod.GET, "/dashboard/notes", null).size());
+        assertTrue(send(HttpMethod.DELETE, "/dashboard/notes?id=packing-list", null).path("ok").asBoolean());
+
+        // a reminder: the words changed and the time kept, then cancelled
+        assertTrue(send(HttpMethod.POST, "/dashboard/reminders", "{\"text\":\"bread\",\"when\":\"2099-01-01T08:00:00.000Z\",\"where\":\"Kitchen\"}").path("ok").asBoolean());
+        JsonNode one = send(HttpMethod.GET, "/dashboard/reminders", null).get(0);
+        assertEquals(java.time.Instant.parse("2099-01-01T08:00:00Z").toEpochMilli(), one.path("due").asLong());
+        assertFalse(send(HttpMethod.POST, "/dashboard/reminders", "{\"id\":1,\"text\":\"x\",\"was\":\"not that\"}").path("ok").asBoolean());
+        assertTrue(send(HttpMethod.POST, "/dashboard/reminders", "{\"id\":1,\"text\":\"the bread\",\"was\":\"bread\",\"where\":\"\"}").path("ok").asBoolean());
+        JsonNode two = send(HttpMethod.GET, "/dashboard/reminders", null).get(0);
+        assertEquals("the bread", two.path("text").asText());
+        assertEquals(one.path("due"), two.path("due"));
+        assertTrue(two.path("where").isNull());
+        assertFalse(send(HttpMethod.POST, "/dashboard/reminders", "{\"text\":\"late\",\"when\":\"2001-01-01 08:00\"}").path("ok").asBoolean());
+        assertTrue(send(HttpMethod.DELETE, "/dashboard/reminders/1", null).path("ok").asBoolean());
+        assertEquals(0, send(HttpMethod.GET, "/dashboard/reminders", null).size());
+    }
+
     private static String state(JsonNode d, String name) {
         for (JsonNode h : d.path("health")) if (h.path("name").asText().equals(name)) return h.path("state").asText();
         return "missing";

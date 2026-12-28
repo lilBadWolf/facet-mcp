@@ -191,6 +191,30 @@ public class ReminderTool {
         return out;
     }
 
+    /** The ones to come, soonest first, for the dashboard. */
+    public synchronized List<Reminder> open() {
+        return load().stream().filter(r -> r.delivered() == null).sorted(Comparator.comparingLong(Reminder::due)).toList();
+    }
+
+    /** Changed by hand: when is null to keep the time. was: the words the page showed, so another reminder that has the number by now isn't changed. */
+    public synchronized String change(int id, String text, String when, String where, String was) {
+        List<Reminder> all = load();
+        for (int i = 0; i < all.size(); i++) {
+            Reminder r = all.get(i);
+            if (r.id() != id || r.delivered() != null || was != null && !was.equals(r.text())) continue;
+            if (text == null || text.isBlank()) return "Error: say what the reminder is for";
+            long due = r.due();
+            if (when != null && !when.isBlank()) {
+                try { due = WhenParser.parse(when, clock.get()).toInstant().toEpochMilli(); }
+                catch (IllegalArgumentException e) { return "Error: " + e.getMessage(); }
+            }
+            all.set(i, new Reminder(id, text.strip(), due, r.created(), null, null, where == null || where.isBlank() ? null : where.strip()));
+            JsonFile.write(file, all);
+            return "Saved.";
+        }
+        return "Error: that reminder has changed or gone since";
+    }
+
     private static boolean othersTurn(Reminder r) {
         var sync = facet.mcp.hub.Sync.current();
         return sync != null && sync.othersTurn("reminder", String.valueOf(r.id()), r.where());

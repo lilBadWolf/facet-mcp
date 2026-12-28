@@ -47,11 +47,51 @@
   dl { margin:0; display:grid; grid-template-columns:1fr auto; gap:6px 14px; }
   dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
   .scroll { overflow:auto; }
+  nav { display:flex; gap:2px; flex-wrap:wrap; }
+  nav a { padding:6px 11px; border-radius:9px; border:1px solid transparent; color:var(--muted); text-decoration:none; font-size:14px; }
+  nav a:hover { color:var(--ink); }
+  nav a[aria-current] { color:var(--accent); background:var(--panel); border-color:var(--line); }
+  textarea, select, .tab input:not([type=checkbox]):not([type=file]) { font:inherit; color:inherit; padding:8px 10px; border-radius:9px; border:1px solid var(--line); background:var(--panel); min-width:0; }
+  textarea { width:100%; resize:vertical; display:block; }
+  h3 { margin:14px 0 6px; font-size:14px; font-weight:600; }
+  .warn { color:var(--warn); font-size:13px; }
+  .danger { color:var(--bad); }
+  .was { color:var(--muted); text-decoration:line-through; }
+  .tab .list li { overflow-wrap:anywhere; }
+  .list button, .shot button { padding:4px 9px; font-size:13px; }
+  .buttons { flex:none; display:flex; gap:6px; align-items:start; flex-wrap:wrap; justify-content:flex-end; }
+  .line { display:flex; gap:8px; margin:0 0 10px; flex-wrap:wrap; }
+  .line > :is(input, select) { flex:1 1 150px; }
+  .edit { flex:1; display:flex; gap:8px; flex-wrap:wrap; }
+  .field { display:block; margin:0 0 10px; font-size:13px; color:var(--muted); }
+  .field > :is(input, select, textarea) { display:block; width:100%; margin-top:3px; font-size:15px; color:var(--ink); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:10px; }
+  .tiles > .muted { grid-column:1 / -1; }
+  ::file-selector-button { font:inherit; font-size:14px; color:var(--ink); padding:6px 11px; margin-right:9px; border-radius:9px; border:1px solid var(--line); background:var(--panel); cursor:pointer; }
+  input[type=file] { max-width:100%; }
+  .person { display:flex; flex-direction:column; gap:3px; width:100%; padding:7px; text-align:left; overflow:hidden; }
+  .person.on, .pick.on { border-color:var(--accent); }
+  .person strong { overflow:hidden; text-overflow:ellipsis; }
+  .shot { display:flex; flex-direction:column; gap:4px; }
+  .tiles img, .nopic { display:grid; place-items:center; width:100%; aspect-ratio:1; object-fit:cover; border-radius:7px; background:#111; color:var(--muted); font-size:12px; }
+  .pick { display:flex; flex-direction:column; width:100%; text-align:left; overflow:hidden; }
+  #notelist li { border:0; padding:3px 0; }
+  #notelist .pick { padding:7px 12px; font-size:14px; }
+  #note-newer { border:1px solid var(--warn); border-radius:9px; padding:10px 12px; margin:10px 0; }
+  #note-theirs { white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; font:inherit; margin:0 0 10px; }
+  audio { max-width:100%; height:34px; }
+  summary { cursor:pointer; padding:5px 0; }
+  .switch { display:flex; gap:8px; align-items:center; }
+  input[type=checkbox] { accent-color:var(--accent); width:17px; height:17px; }
+  .said:empty { display:none; }
+  @media (max-width:600px) { .list li:has(.buttons) { flex-direction:column; } .buttons { justify-content:flex-start; } }
 </style>
 </head>
 <body>
 <header class="bar">
-  <h1>facet-mcp</h1><span id="where"></span>
+  <h1>facet-mcp</h1>
+  <nav id="tabs" aria-label="Sections" hidden><a href="#overview">Overview</a><a href="#people">People</a><a href="#memories">Memories</a><a href="#notes">Notes</a><a href="#reminders">Reminders</a><a href="#rooms">Rooms</a></nav>
+  <span id="where"></span>
   <button type="button" class="plain" id="layoutReset" hidden>Reset layout</button>
   <button type="button" class="plain" id="forget" hidden>Forget the key</button>
 </header>
@@ -67,7 +107,9 @@
     <p class="bad" id="wrong" role="alert"></p>
     <p class="muted">It's in a file on the server: <code>~/.config/facet-mcp/admin-key</code>. With Docker: <code>docker compose exec facet-mcp cat /config/admin-key</code></p>
   </section>
-  <div class="grid" id="grid" hidden>
+  <div id="pages" hidden>
+  <div id="tab-overview">
+  <div class="grid" id="grid">
     <section class="card" data-id="health" data-w="5" data-min="4"><h2>Is it working</h2><ul class="list" id="health"></ul></section>
     <section class="card" data-id="facets" data-w="4" data-min="3"><h2>Who's on</h2><ul class="list" id="facets"></ul></section>
     <section class="card" data-id="holds" data-w="3" data-min="3"><h2>What it keeps</h2><dl id="holds"></dl></section>
@@ -83,9 +125,83 @@
     <section class="card" data-id="services" data-w="4" data-min="3" hidden><h2>Services</h2><ul class="list" id="services"></ul></section>
     <section class="card" data-id="machine" data-w="4" data-min="3"><h2>This machine</h2><ul class="list" id="machine"></ul></section>
   </div>
+  </div>
+  <div class="tab" id="tab-people" hidden>
+    <p class="warn" id="people-off" hidden></p>
+    <p class="muted said" id="people-said" role="status"></p>
+    <div class="grid">
+      <section class="card" data-id="known" data-w="8" data-min="5"><h2>People they know</h2><ul class="tiles" id="known"></ul></section>
+      <section class="card" data-id="person" data-w="4" data-min="4"><h2>Who this is</h2><div id="person"></div></section>
+      <section class="card" data-id="waiting" data-w="8" data-min="5" hidden><h2>Waiting for a name</h2><ul class="tiles" id="waiting"></ul></section>
+      <section class="card" data-id="add" data-w="4" data-min="3"><h2>Add someone</h2>
+        <form id="person-add">
+          <label class="field">Pictures with one face in them <input type="file" id="person-files" accept="image/*" multiple></label>
+          <label class="field">Their name <input id="person-new" list="names" maxlength="40" autocomplete="off"></label>
+          <button>Add</button>
+        </form></section>
+      <section class="card" data-id="notfaces" data-w="8" data-min="5" hidden><h2>Marked as not a face</h2><p class="muted">Whatever looks like one of these is ignored.</p><ul class="tiles" id="notfaces"></ul></section>
+    </div>
+  </div>
+  <div class="tab" id="tab-memories" hidden>
+    <p class="muted said" id="memories-said" role="status"></p>
+    <div class="grid">
+      <section class="card" data-id="shared" data-w="7" data-min="5"><h2>What they all know</h2>
+        <div class="line"><input type="search" id="memory-find" placeholder="Find a memory" aria-label="Find a memory"><select id="memory-who" aria-label="Who it's about"></select></div>
+        <ul class="list" id="shared"></ul></section>
+      <section class="card" data-id="add" data-w="5" data-min="4"><h2>Add a memory</h2>
+        <form id="memory-add">
+          <label class="field">What to remember <textarea id="memory-text" rows="2" maxlength="300" required></textarea></label>
+          <label class="field">Who it's about, if anyone <input id="memory-about" list="names" maxlength="40" autocomplete="off"></label>
+          <label class="field">Who knows it <select id="memory-for"></select></label>
+          <button>Add</button>
+        </form></section>
+      <section class="card" data-id="own" data-w="5" data-min="4"><h2>The characters' own</h2><p class="muted">Each one's diary, and what it was told in confidence. The others don't know these.</p><div id="own"></div></section>
+    </div>
+  </div>
+  <div class="tab" id="tab-notes" hidden>
+    <p class="muted said" id="notes-said" role="status"></p>
+    <div class="grid">
+      <section class="card" data-id="notelist" data-w="4" data-min="3"><h2>Notes</h2>
+        <div class="line"><input type="search" id="note-find" placeholder="Find a note" aria-label="Find a note"><button type="button" id="note-new">New note</button></div>
+        <ul class="list" id="notelist"></ul></section>
+      <section class="card" data-id="note" data-w="8" data-min="5"><h2>Open note</h2>
+        <p class="muted" id="note-none">Pick a note to read or change it.</p>
+        <form id="note-form" hidden>
+          <label class="field">Title <input id="note-title" maxlength="120" autocomplete="off"></label>
+          <label class="field">Note <textarea id="note-text" rows="14" required></textarea></label>
+          <div id="note-newer" hidden><p>It has changed since you opened it. It now says:</p><pre id="note-theirs"></pre>
+            <button type="button" id="note-take">Use this one</button> <button type="button" id="note-mine">Save mine over it</button></div>
+          <button>Save</button> <button type="button" class="danger" id="note-delete">Delete</button>
+        </form></section>
+    </div>
+  </div>
+  <div class="tab" id="tab-reminders" hidden>
+    <p class="muted said" id="reminders-said" role="status"></p>
+    <div class="grid">
+      <section class="card" data-id="reminderlist" data-w="7" data-min="5"><h2>To come</h2><ul class="list" id="reminderlist"></ul></section>
+      <section class="card" data-id="set" data-w="5" data-min="4"><h2><span id="reminder-title">New reminder</span></h2>
+        <form id="reminder-form">
+          <label class="field">What to say <input id="reminder-text" maxlength="300" required autocomplete="off"></label>
+          <label class="field">When <input type="datetime-local" id="reminder-when" required></label>
+          <label class="field">Only in this room, or to this person (empty: any Facet) <input id="reminder-where" maxlength="60" autocomplete="off"></label>
+          <button id="reminder-save">Set it</button> <button type="button" id="reminder-stop" hidden>Never mind</button>
+        </form></section>
+    </div>
+  </div>
+  <div class="tab" id="tab-rooms" hidden>
+    <p class="muted said" id="rooms-said" role="status"></p>
+    <div class="grid">
+      <section class="card" data-id="rooms" data-w="12" data-min="6"><h2>What the cameras remember</h2>
+        <p class="muted">A camera that's on looks at its room now and then, so a Facet can say what's there and where things were left. Switched off, it forgets.</p>
+        <ul class="list" id="roomlist"></ul></section>
+    </div>
+  </div>
+  </div>
+  <datalist id="names"></datalist>
 </main>
 <script type="module">
 import { cardLayout } from "./cards.js";
+import { keptTabs } from "./kept.js";
 const KEY = "facet-mcp.key", $ = (id) => document.getElementById(id);
 let key = localStorage.getItem(KEY) || "", data = null, layout = null, timer = 0;
 
@@ -118,19 +234,24 @@ const table = (heads, rows) => {
   return t;
 };
 
-async function call(path, method = "GET", body) {
-  const r = await fetch(path, { method, cache: "no-store", body: body && JSON.stringify(body),
-    headers: { ...(key && { Authorization: "Bearer " + key }), ...(body && { "Content-Type": "application/json" }) } });
+async function ask(path, method = "GET", body) {
+  const picture = body instanceof Blob;
+  const r = await fetch(path, { method, cache: "no-store", body: picture ? body : body && JSON.stringify(body),
+    headers: { ...(key && { Authorization: "Bearer " + key }), ...(body && { "Content-Type": picture ? "image/jpeg" : "application/json" }) } })
+    .catch(() => { throw new Error("The server isn't answering."); });
   if (r.status === 401) throw Object.assign(new Error("key"), { key: true });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).said || `The server answered ${r.status}.`);
-  return r.json();
+  return r;
 }
+const call = async (...a) => (await ask(...a)).json(), file = async (path) => (await ask(path)).blob();
+const kept = keptTabs({ call, file, el, plural, ago });
 
 function signIn(wrong) {
   clearTimeout(timer);
   data = null;
   $("signin").hidden = false;
-  for (const id of ["grid", "layoutReset", "forget", "note"]) $(id).hidden = true;
+  for (const id of ["pages", "tabs", "layoutReset", "forget", "note"]) $(id).hidden = true;
+  kept.clear();
   $("where").textContent = "";
   $("wrong").textContent = wrong ? "That isn't this server's key." : "";
   $("key").focus();
@@ -142,6 +263,7 @@ async function refresh() {
     data = await call("dashboard/data");
     $("note").hidden = true;
     show(data);
+    await kept.refresh();
   } catch (e) {
     if (e.key) { const had = !!key; key = ""; localStorage.removeItem(KEY); return signIn(had); }
     $("note").textContent = data ? "The server isn't answering. This is what it last said." : "The server isn't answering. Trying again.";
@@ -166,7 +288,7 @@ $("copy-gb").onchange = () => saveCopy({ gb: Math.round(+$("copy-gb").value) });
 const MARK = { ok: "Working", off: "Not set up", bad: "Problem" }, ORDER = { bad: 0, ok: 1, off: 2 };
 function show(d) {
   $("signin").hidden = true;
-  for (const id of ["grid", "layoutReset"]) $(id).hidden = false;
+  if ($("pages").hidden) { for (const id of ["pages", "tabs", "layoutReset"]) $(id).hidden = false; kept.open(location.hash.slice(1)); }
   $("forget").hidden = !key;
   $("where").textContent = [d.server.name, d.server.version && "version " + d.server.version, "started " + ago(d.server.started)].filter(Boolean).join(", ");
   $("health").replaceChildren(...[...d.health].sort((a, b) => ORDER[a.state] - ORDER[b.state])
@@ -202,7 +324,7 @@ function show(d) {
     facets: () => plural(data.facets.filter((f) => f.kind === "face").length, "Facet"),
     holds: () => size(data.holds.bytes), backup: () => data.backup.last ? ago(data.backup.last) : "None yet",
     tools: () => plural(data.tools.reduce((n, t) => n + t.calls, 0), "call"), recent: () => data.recent[0]?.tool,
-  });
+  }, $("grid"));
   for (const x of document.querySelectorAll(".card > h2")) if (!x.hasAttribute("tabindex") && x.querySelector(".chev")) {
     x.tabIndex = 0; x.setAttribute("role", "button");
     x.onkeydown = (e) => { if (e.target === x && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); x.click(); } };
@@ -217,6 +339,8 @@ $("keyform").onsubmit = (e) => {
   localStorage.setItem(KEY, key);
   refresh();
 };
+addEventListener("hashchange", () => { if (!$("pages").hidden && kept.open(location.hash.slice(1))) refresh(); });
+$("layoutReset").onclick = () => kept.tab() === "overview" ? layout.reset() : kept.reset();
 $("forget").onclick = () => { key = ""; localStorage.removeItem(KEY); signIn(false); };
 $("backup-now").onclick = async () => {
   $("backup-now").disabled = true;

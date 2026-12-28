@@ -407,6 +407,9 @@ public class MemoryTool {
         return out;
     }
 
+    /** Every fact, newest first, for the dashboard: the ones only one character knows are in own(). */
+    public synchronized List<Memory> shared() { return query("WHERE persona IS NULL ORDER BY id DESC"); }
+
     /** What's kept about someone, newest first. */
     public synchronized List<Memory> about(String name) {
         String n = name == null ? "" : name.strip();

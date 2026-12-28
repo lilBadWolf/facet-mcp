@@ -61,6 +61,10 @@ Facets are on, how much is kept, which tools get used, how fast they are and the
 needs the admin key, as the latest calls show what was asked. The key stays in that browser until
 you choose *Forget the key*.
 
+Its other tabs hold what it keeps, to look through and change: **People** (names, pictures, voices),
+**Memories** (what every Facet knows, and each character's own), **Notes**, **Reminders** and
+**Rooms** (which cameras it remembers rooms from).
+
 ## Backup
 
 Once a day it puts a copy of the database and your notes in `~/.local/share/facet-mcp/backups` (in

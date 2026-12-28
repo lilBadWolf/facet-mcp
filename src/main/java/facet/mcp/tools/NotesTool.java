@@ -120,6 +120,46 @@ public class NotesTool {
 
     public synchronized int count() { return all().size(); }
 
+    // ---- by hand, on the dashboard: a note is known by its file's name, never by a close match ----
+
+    public record Page(String id, String title, String text, long modified) {}
+
+    /** saved: the words and the time it has now, so the next save knows what it's replacing. */
+    public record Saved(boolean ok, String said, Page note) {}
+
+    public synchronized List<Page> pages() { return all().stream().map(NotesTool::page).toList(); }
+
+    /** id null: a new one. seen: the time the page showed, so a line a Facet added since isn't lost. */
+    public synchronized Saved put(String id, String title, String text, Long seen) {
+        String t = title == null ? "" : title.replaceAll("\\s+", " ").strip(), body = text == null ? "" : text.strip();
+        if (t.isEmpty()) t = firstWords(body, 6);
+        if (body.isEmpty()) return new Saved(false, "The note is empty.", null);
+        if (t.length() > 120) return new Saved(false, "The title is too long (120 characters at most).", null);
+        Note was = id == null ? null : byId(id);
+        if (id != null && was == null) return new Saved(false, "That note is gone.", null);
+        if (was != null && seen != null && was.modified().toEpochMilli() != seen)
+            return new Saved(false, "It has changed since you opened it.", page(was));
+        Path f = was != null ? was.file() : dir.resolve(slug(t) + ".md");
+        for (Note n : all())
+            if (!n.file().equals(was == null ? null : was.file()) && (n.title().equalsIgnoreCase(t) || n.file().equals(f)))
+                return new Saved(false, "There's already a note called " + n.title() + ".", null);
+        write(f, t, body);
+        return new Saved(true, "Saved.", page(load(f)));
+    }
+
+    public synchronized Saved drop(String id) {
+        Note n = byId(id);
+        if (n == null) return new Saved(false, "That note is gone.", null);
+        try { Files.delete(n.file()); } catch (IOException e) { throw new UncheckedIOException(e); }
+        return new Saved(true, "Deleted " + n.title() + ".", null);
+    }
+
+    private Note byId(String id) { return all().stream().filter(n -> page(n).id().equals(id)).findFirst().orElse(null); }
+
+    private static Page page(Note n) {
+        return new Page(n.file().getFileName().toString().replaceFirst("\\.md$", ""), n.title(), n.body(), n.modified().toEpochMilli());
+    }
+
     List<Note> all() {
         if (!Files.isDirectory(dir)) return new ArrayList<>();
         try (Stream<Path> s = Files.list(dir)) {
