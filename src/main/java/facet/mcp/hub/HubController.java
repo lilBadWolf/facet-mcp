@@ -56,7 +56,7 @@ public class HubController {
     /**
      * The Facets on now (boards and the app), then the cameras and sensors, for a device's settings
      * to pick what it belongs to: name, kind, room, persona (a Facet's), board, facet (whom a camera
-     * or sensor belongs to).
+     * or sensor belongs to), and for those caps (what it can do) and url.
      */
     @GetMapping("/facets")
     public List<Map<String, Object>> facetList() {
@@ -66,7 +66,7 @@ public class HubController {
                     "persona", d.personaName().isEmpty() ? d.persona() : d.personaName(), "board", !d.pull()));
         for (FacetNetwork.Device d : facets.devices())
             if (!d.face()) out.add(Map.of("name", d.name(), "kind", d.kind(), "room", d.room(), "persona", "", "board", true,
-                    "facet", facets.ownerOf(d.name())));
+                    "facet", facets.ownerOf(d.name()), "caps", d.caps(), "url", d.base()));
         return out;
     }
 

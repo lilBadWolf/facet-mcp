@@ -258,6 +258,10 @@ public class FacetTool {
         List<String> others = faces.stream().filter(d -> !d.name().equalsIgnoreCase(self)).map(FacetTool::brief).toList();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("messages", mine == null ? List.of() : mine);
+        // EyeBots with a speaker and microphones: with one, a Facet offers its persona the eyebot_ tools.
+        List<String> eyebots = net.devices().stream().filter(d -> !d.face() && d.caps().contains("speaker"))
+                .map(d -> d.name() + (d.room().isEmpty() ? "" : ", in the " + d.room())).toList();
+        if (!eyebots.isEmpty()) out.put("eyebots", eyebots);
         out.put("others", others);
         out.put("mates", mates(name, room, faces).stream().map(d -> Map.of("client", d.name(),
                 "name", d.personaName().isEmpty() ? d.name() : d.personaName())).toList());   // those it can make small talk with

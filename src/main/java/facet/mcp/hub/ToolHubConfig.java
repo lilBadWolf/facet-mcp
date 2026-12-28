@@ -1,6 +1,7 @@
 package facet.mcp.hub;
 
 import facet.mcp.tools.CameraTool;
+import facet.mcp.tools.EyeBotTool;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,7 +43,7 @@ public class ToolHubConfig {
     private static final Logger log = LoggerFactory.getLogger(ToolHubConfig.class);
 
     @Bean(destroyMethod = "closeGracefully")
-    public ToolHub toolHub(HubProperties props, List<ToolCallbackProvider> providers, CameraTool cameraTool, CallStats stats) {
+    public ToolHub toolHub(HubProperties props, List<ToolCallbackProvider> providers, CameraTool cameraTool, EyeBotTool eyebotTool, CallStats stats) {
         List<ToolHub.Profile> profiles = props.getProfiles().entrySet().stream()
                 .map(e -> new ToolHub.Profile(e.getKey(), e.getValue().getSse(), e.getValue().getMessage(),
                         httpPath(e.getValue()),
@@ -63,6 +64,7 @@ public class ToolHubConfig {
             for (ToolCallback cb : provider.getToolCallbacks()) hub.add(McpToolUtils.toSyncToolSpecification(cb), false);
         }
         hub.add(CameraTool.lookSpec(cameraTool), false);   // answers with a picture
+        hub.add(EyeBotTool.useSpec(eyebotTool), false);    // answers with the Facet's new setting
         for (ToolHub.Profile p : hub.profiles()) {
             log.info("MCP endpoint {} at {} and {}: {} tools{}{}", p.name(), p.sse(), p.http(), hub.names(p.name()).size(),
                     p.speech() ? ", speech output" : "", p.keyFile() != null ? ", key required" : "");

@@ -44,6 +44,7 @@ Facet's People page ask for the admin key, which is in `~/.config/facet-mcp/admi
 |---|---|
 | **Facets** | `facets_list`, `facet_tell`: find each other on the network, pass messages between rooms |
 | **Cameras** | `camera_list`, `camera_look`, `camera_register`, `camera_forget` |
+| **EyeBots with sound** | `eyebot_use` (a Facet listens and speaks through one), `eyebot_say`, `eyebot_music` |
 | **People** | `face_remember`, `face_list`, `face_forget`, `people_where`: who's here, by face, and by voice with `--voices` |
 | **Rooms** | `describe_room`, `find_object`: what the rooms look like, from cameras you switch on for it |
 | **Sensors** | `room_sensors`, `room_climate` |

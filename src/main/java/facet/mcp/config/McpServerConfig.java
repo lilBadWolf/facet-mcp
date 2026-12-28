@@ -20,7 +20,7 @@ public class McpServerConfig {
     @Bean
     public ToolCallbackProvider allToolsProvider(
             // The house: Facets, cameras, sensors, people
-            FacetTool facets, CameraTool cameras, RoomMemory rooms, ClimateTool climate, SensorsTool sensors,
+            FacetTool facets, CameraTool cameras, EyeBotTool eyebots, RoomMemory rooms, ClimateTool climate, SensorsTool sensors,
             FaceIndex faces, PeopleBoard people,
             // What it keeps for you
             MemoryTool memory, NotesTool notes, ReminderTool reminders,
@@ -31,7 +31,7 @@ public class McpServerConfig {
             // Only once it's set up
             PlexTool plex) {
 
-        List<Object> tools = new ArrayList<>(List.of(facets, cameras, rooms, climate, sensors, faces, people,
+        List<Object> tools = new ArrayList<>(List.of(facets, cameras, eyebots, rooms, climate, sensors, faces, people,
                 memory, notes, reminders,
                 weather, news, sports, search, articles, wikipedia, dictionary, math, units, currency, dateTime, status));
         if (plex.configured()) tools.add(plex);

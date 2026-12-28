@@ -78,6 +78,7 @@ mcp:
                   todo__get_items, todo__HassListAddItem, todo__HassListCompleteItem,
                   todo__HassListRemoveItem, calendar__get_events,
                   facets_list, facet_tell,
+                  eyebot_use, eyebot_say, eyebot_music,
                   camera_list, camera_look, camera_register, camera_forget, room_climate, room_sensors,
                   describe_room, find_object,
                   face_remember, face_list, face_forget, people_where]
