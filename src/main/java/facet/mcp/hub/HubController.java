@@ -37,9 +37,11 @@ public class HubController {
     private final RoomWatch rooms;
     private final SensorsTool sensors;
     private final TownIndex towns;
+    private final facet.mcp.tools.Near near;
 
     public HubController(CallStats stats, ReminderTool reminders, FacetNetwork facets, FacetTool facetTool, AppLink link, PeopleBoard people,
-                         RoomWatch rooms, SensorsTool sensors, TownIndex towns) {
+                         RoomWatch rooms, SensorsTool sensors, TownIndex towns, facet.mcp.tools.Near near) {
+        this.near = near;
         this.rooms = rooms;
         this.sensors = sensors;
         this.towns = towns;
@@ -208,6 +210,20 @@ public class HubController {
     @PostMapping("/facets/room")
     public Map<String, Object> room(@RequestParam String client, @RequestParam(required = false) String room, @RequestBody Map<String, Object> body) {
         return Map.of("told", facetTool.room(client, room, body));
+    }
+
+    /**
+     * A Facet that moves around says which devices it hears over Bluetooth, and is told its room (Near):
+     * {"room": the one it believes it's in, "told": someone just told it, "heard": [{"id", "loss"}]}.
+     */
+    @PostMapping("/facets/near")
+    public Map<String, Object> near(@RequestParam String client, @RequestBody Map<String, Object> body) {
+        List<facet.mcp.tools.Near.Heard> heard = new java.util.ArrayList<>();
+        if (body.get("heard") instanceof List<?> l) for (Object o : l)
+            if (heard.size() < 32 && o instanceof Map<?, ?> m && m.get("id") instanceof Number id && m.get("loss") instanceof Number loss)
+                heard.add(new facet.mcp.tools.Near.Heard(id.longValue(), loss.doubleValue()));
+        String room = body.get("room") instanceof String r ? r.substring(0, Math.min(r.length(), 60)) : "";
+        return near.hears(client.substring(0, Math.min(client.length(), 60)), room, Boolean.TRUE.equals(body.get("told")), heard);
     }
 
     /**
