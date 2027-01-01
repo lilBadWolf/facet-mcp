@@ -108,6 +108,7 @@ public class RoomMemory {
     private final ObjectMapper json = new ObjectMapper();
     private final Map<String, Long> tried = new ConcurrentHashMap<>();   // camera -> last attempt
     private volatile long spoke;
+    private LidarMap lidar;                                          // null: none (tests)
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "room-memory");
         t.setDaemon(true);
@@ -131,6 +132,18 @@ public class RoomMemory {
         this.every = every;
         this.clock = clock;
         this.zone = zone;
+    }
+
+    @Autowired(required = false)
+    void lidar(LidarMap lidar) { this.lidar = lidar; }
+
+    private List<LidarMap.Place> places() {
+        try {
+            return lidar == null ? List.of() : lidar.places();
+        } catch (Exception e) {
+            log.warn("Room maps: {}", e.toString());
+            return List.of();
+        }
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -368,10 +381,18 @@ public class RoomMemory {
             + "the office\". To see what is happening right now, or who is there, use camera_look instead.")
     public String describe(@ToolParam(description = "The room, e.g. office. Leave it out for every room known", required = false) String room) {
         List<Cam> all = cams();
+        String want = room == null ? "" : FacetNetwork.norm(room);
+        String mapped = places().stream().filter(p -> want.isEmpty() || FacetNetwork.norm(p.room()).equals(want)).limit(12)
+                .map(p -> LidarMap.say(p, this::when)).collect(Collectors.joining("\n"));
+        String looks = looks(room, want, all);
+        return mapped.isEmpty() ? looks : looks == null ? mapped : looks + "\n" + mapped;
+    }
+
+    /** What the cameras remember of it. */
+    private String looks(String room, String want, List<Cam> all) {
         if (all.isEmpty()) return NOTHING;
         List<Cam> seen = all.stream().filter(c -> c.at() > 0).sorted(Comparator.comparingLong(Cam::at).reversed()).toList();
         if (seen.isEmpty()) return "The cameras haven't had a look yet. Use camera_look to see a room right now.";
-        String want = room == null ? "" : FacetNetwork.norm(room);
         List<Cam> picked = want.isEmpty() ? seen : seen.stream()
                 .filter(c -> FacetNetwork.norm(c.room()).equals(want) || FacetNetwork.norm(c.camera()).equals(want)).toList();
         if (picked.isEmpty()) return "Nothing is remembered about \"" + room + "\". Known: "
@@ -389,13 +410,18 @@ public class RoomMemory {
     }
 
     @Tool(name = "find_object", description = "Where something was last seen in the house: a mug, a bag, the drum kit. Remembered from "
-            + "the cameras' looks over the day, with when it was seen and where it was before if it moved. Use it for \"where did "
-            + "I leave my mug\" or \"have you seen my bag\".")
+            + "the cameras' looks over the day and the lidar's map of the room, with when it was seen and where it was before if it moved. Use it for \"where did "
+            + "I leave my mug\", \"where's my chair\" or \"have you seen my bag\".")
     public String find(@ToolParam(description = "What to look for, in a word or two, e.g. mug or red bag") String object) {
         if (object == null || words(object).isEmpty()) return "Say what to look for.";
         List<Cam> cams = cams();
-        if (cams.isEmpty()) return NOTHING;
-        List<Spot> all = spots(null);
+        List<LidarMap.Place> places = places();
+        if (cams.isEmpty() && places.isEmpty()) return NOTHING;
+        List<Spot> all = new ArrayList<>(spots(null));
+        // things named on a lidar's map are found the same way; camera "" and id -1, -2... say which
+        for (int i = 0; i < places.size(); i++) {
+            all.add(new Spot(-1 - i, "", places.get(i).name().replace('|', ' '), "", "", new int[4], 0, places.get(i).seen(), 1, 0));
+        }
         List<Spot> hits = all.stream().filter(s -> fits(object, s)).toList();
         boolean close = false;
         if (hits.isEmpty()) { hits = alike(object, all); close = !hits.isEmpty(); }
@@ -405,7 +431,9 @@ public class RoomMemory {
         // Newest first; two spots of the same thing on one camera are one line when it moved.
         List<Spot> order = hits.stream().sorted(Comparator.comparingLong(Spot::last).reversed()).toList();
         Set<Long> told = new HashSet<>();
+        for (Spot s : order) if (s.id() < 0 && lines.size() < 3) lines.add(LidarMap.say(places.get((int) (-1 - s.id())), this::when));   // measured: first
         for (Spot s : order) {
+            if (s.id() < 0) continue;
             if (lines.size() >= 4 || told.contains(s.id())) continue;
             Cam c = cams.stream().filter(x -> x.camera().equalsIgnoreCase(s.camera())).findFirst().orElse(null);
             if (c == null) continue;

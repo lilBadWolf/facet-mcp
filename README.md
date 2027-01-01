@@ -46,7 +46,7 @@ Facet's People page ask for the admin key, which is in `~/.config/facet-mcp/admi
 | **Cameras** | `camera_list`, `camera_look`, `camera_register`, `camera_forget` |
 | **EyeBots with sound** | `eyebot_use` (a Facet listens and speaks through one), `eyebot_say`, `eyebot_music` |
 | **People** | `face_remember`, `face_list`, `face_forget`, `people_where`: who's here, by face, and by voice with `--voices` |
-| **Rooms** | `describe_room`, `find_object`: what the rooms look like, from cameras you switch on for it |
+| **Rooms** | `describe_room`, `find_object`: what the rooms look like, from cameras you switch on for it, and where the things you named on a lidar's map are (a piFacet with one) |
 | **Sensors** | `room_sensors`, `room_climate` |
 | **Kept for you** | `memory_remember`, `memory_recall`, `memory_forget`, `reminder_set`, `reminder_list`, `reminder_cancel`, `note_save`, `note_read`, `note_search`, `note_list`, `note_delete` |
 | **Lookups** | `get_weather`, `news_headlines`, `sports_scores`, `web_search`, `read_article`, `wikipedia_lookup`, `define_word`, `calculate`, `convert_units`, `currency_convert`, `get_current_datetime`, `convert_timezone`, `date_difference`, `system_status` |
