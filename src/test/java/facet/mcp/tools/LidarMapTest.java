@@ -70,6 +70,16 @@ class LidarMapTest {
     }
 
     @Test
+    void aCamerasGuessesAndDoors() {
+        String g = "{\"id\":%d,\"name\":\"\",\"guess\":\"%s\",\"votes\":%d,\"part\":%d,\"kind\":\"%s\",\"state\":\"%s\",\"x\":%d,\"y\":0,\"w\":400,\"here\":true,\"moving\":false}";
+        things = String.join(",", g.formatted(1, "drum kit", 2, 0, "object", "", 1000), g.formatted(-7, "door", 3, 0, "door", "closed", -2500),
+                g.formatted(3, "chair", 1, 0, "furniture", "", 1800), g.formatted(4, "drum kit", 2, 1, "object", "", 1300));
+        assertEquals("The drum kit, in the Office: about 3.3 ft from piFacet, there right now (measured by a lidar; a camera's guess at what it is).", m.find("drum kit"));
+        assertTrue(m.find("door").contains("from piFacet, closed, there right now"), m.find("door"));
+        assertTrue(m.find("chair").contains("haven't noticed"), "seen once isn't settled: " + m.find("chair"));
+    }
+
+    @Test
     void aLandmarkOutOfSightForAMomentStillCounts() {
         things = t(1, "chair", 1000, 0, 400, true, false) + "," + t(2, "desk", 1000, 900, 800, true, false);
         m.find("chair");

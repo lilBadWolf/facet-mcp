@@ -19,7 +19,7 @@ import java.util.Map;
 
 /**
  * The face catalog over plain HTTP: POST /faces/identify (a JPEG: who's in it, for the app's
- * webcam look), and for the People page: GET /faces, GET /faces/{id}.jpg (their best picture),
+ * webcam look), POST /faces/peek (the same, keeping nothing), and for the People page: GET /faces, GET /faces/{id}.jpg (their best picture),
  * POST /faces/{id} {"name": "Sam"} (a name another entry has merges them), DELETE /faces/{id},
  * and each reference picture: GET /faces/{id}/{file}.jpg, DELETE /faces/{id}/{file},
  * POST /faces/{id}/{file}/move {"name": "Ana"} or {"to": 7}; and POST /faces/enroll?name= (a JPEG: a
@@ -48,6 +48,12 @@ public class FaceController {
         List<FaceIndex.Seen> seen = faces.identify(jpeg, client == null ? "" : client);
         if (client != null) people.look(client, room, seen);
         return Map.of("text", FaceIndex.describe(seen) + FaceIndex.group(seen, 0), "faces", seen);
+    }
+
+    /** Who's in a picture, and nothing more: no face is kept, and it doesn't count as anybody being seen. */
+    @PostMapping(value = "/faces/peek", consumes = {MediaType.IMAGE_JPEG_VALUE, MediaType.APPLICATION_OCTET_STREAM_VALUE})
+    public Map<String, Object> peek(@RequestBody byte[] jpeg) {
+        return Map.of("faces", jpeg.length > 6 * 1024 * 1024 || !faces.ready() ? List.of() : faces.peek(jpeg));
     }
 
     /**

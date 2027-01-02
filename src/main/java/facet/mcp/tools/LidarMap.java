@@ -32,7 +32,8 @@ import java.util.function.LongSupplier;
  * The room maps of devices with a lidar ("lidar" in their caps: a piFacet), kept here so every Facet
  * can say where things are, also while that device is off. A device learns its own map and knows its
  * things' names (GET /api/lidar?room); this only reads and keeps the latest, with when each named thing
- * was last there and where it was before. Things without a name may be people, so those aren't kept.
+ * was last there and where it was before. What the device's camera has twice taken a thing for counts as
+ * its name until someone gives it one ("guess"). Things without either may be people, so those aren't kept.
  *
  * A place is told by what it's near, since directions from the lidar mean nothing to anyone.
  * x and y are mm from the lidar. Each server reads the devices itself, so Sync has nothing to do.
@@ -47,8 +48,8 @@ public class LidarMap {
     static final long BLINK = Duration.ofMinutes(10).toMillis();     // out of sight this long, a thing is no landmark
     static final long FRESH = 3_000, SAVE = Duration.ofMinutes(5).toMillis();
 
-    /** A named thing. was, until: where it stood before it moved ("" if it hasn't), and when it was last there. */
-    public record Place(String device, String room, String name, String where, boolean here, boolean moving, long seen, String was, long until, boolean doubtful) {}
+    /** A named thing. guess: a camera's name for it, not a person's. state: "open" or "closed" for a door. was, until: where it stood before it moved ("" if it hasn't), and when it was last there. */
+    public record Place(String device, String room, String name, String where, boolean here, boolean moving, long seen, String was, long until, boolean doubtful, boolean guess, String state) {}
 
     private final FacetNetwork net;
     private final Db db;
@@ -116,9 +117,13 @@ public class LidarMap {
         map.set("walls", room.path("walls"));
         ArrayNode things = map.putArray("things");
         for (JsonNode t : room.path("things")) {
-            if (t.path("name").asText("").isBlank()) continue;
+            boolean guess = t.path("name").asText("").isBlank();
+            if (guess && (t.path("guess").asText("").isBlank() || t.path("votes").asInt() < 2 || t.path("part").asInt() != 0 || "wall".equals(t.path("kind").asText()))) continue;
             ObjectNode o = things.addObject();
-            for (String k : List.of("id", "name", "x", "y", "w", "here", "moving")) o.set(k, t.path(k));
+            o.set("name", t.path(guess ? "guess" : "name"));
+            if (guess) o.put("guess", true);
+            if (!t.path("state").asText("").isBlank()) o.set("state", t.path("state"));
+            for (String k : List.of("id", "x", "y", "w", "here", "moving")) o.set(k, t.path(k));
             long seen = 0;
             for (JsonNode b : before) if (b.path("id").equals(t.path("id"))) seen = b.path("seen").asLong();
             o.put("seen", t.path("here").asBoolean() ? now : seen);
@@ -193,7 +198,8 @@ public class LidarMap {
                 if (seen == 0) continue;
                 boolean here = current && t.path("here").asBoolean();
                 out.add(new Place(e.getKey(), map.path("room").asText(), t.path("name").asText(), where(map, t, e.getKey()), here,
-                        here && t.path("moving").asBoolean(), seen, t.path("was").asText(""), t.path("until").asLong(), map.path("moved").asBoolean()));
+                        here && t.path("moving").asBoolean(), seen, t.path("was").asText(""), t.path("until").asLong(), map.path("moved").asBoolean(),
+                        t.path("guess").asBoolean(), here ? t.path("state").asText("") : ""));
             }
         });
         out.sort(Comparator.comparingLong(Place::seen).reversed());
@@ -204,7 +210,8 @@ public class LidarMap {
     static String say(Place p, LongFunction<String> when) {
         String name = p.name().replaceFirst("(?i)^(the|my|our|a|an) ", "");
         String out = "The " + name + (p.room().isBlank() ? "" : ", in the " + p.room()) + ": " + p.where()
-                + (p.moving() ? ", being moved right now" : p.here() ? ", there right now" : ", last seen there " + when.apply(p.seen())) + " (measured by a lidar).";
+                + (p.state().isBlank() ? "" : ", " + p.state())
+                + (p.moving() ? ", being moved right now" : p.here() ? ", there right now" : ", last seen there " + when.apply(p.seen())) + (p.guess() ? " (measured by a lidar; a camera's guess at what it is)." : " (measured by a lidar).");
         if (!p.was().isBlank() && !p.was().equals(p.where()) && p.until() > 0)
             out += " It has moved: until " + when.apply(p.until()).replaceFirst("^(at|on) ", "") + " it was " + p.was() + ".";
         if (p.doubtful()) out += " The lidar itself may have been moved, so this may be wrong.";

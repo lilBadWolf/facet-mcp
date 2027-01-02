@@ -410,7 +410,7 @@ public class RoomMemory {
     }
 
     @Tool(name = "find_object", description = "Where something was last seen in the house: a mug, a bag, the drum kit. Remembered from "
-            + "the cameras' looks over the day and the lidar's map of the room, with when it was seen and where it was before if it moved. Use it for \"where did "
+            + "the cameras' looks over the day and the lidar's map of the room, with when it was seen and where it was before if it moved, and for a door on that map whether it's open. Use it for \"where did "
             + "I leave my mug\", \"where's my chair\" or \"have you seen my bag\".")
     public String find(@ToolParam(description = "What to look for, in a word or two, e.g. mug or red bag") String object) {
         if (object == null || words(object).isEmpty()) return "Say what to look for.";
