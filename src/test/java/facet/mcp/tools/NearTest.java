@@ -37,6 +37,21 @@ class NearTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void aFacetNearItCanBeGreetedAndOneThatMovesSaysNothingAboutTheRoom() {
+        net.add(new FacetNetwork.Device("Roamer", "10.0.0.8", 80, "face", "Kitchen", "jane", "Jane", List.of(), "", ""));
+        net.add(new FacetNetwork.Device("piFacet camera", "10.0.0.7", 8081, "camera", "Office", "", "", List.of(), "", ""));
+        net.add(new FacetNetwork.Device("piFacet", "", 0, "face", "Office", "viktor", "Viktor", List.of(), "", ""));
+        assertEquals("Office", hears("Office", 40, h("Roamer", 1), h("piFacet camera", 12)));
+        var heard = (List<java.util.Map<String, Object>>) near.hears("Rover", "Office", false, List.of(h("Roamer", 1), h("piFacet camera", 12), h("SenseBot D898", 15))).get("near");
+        assertEquals("Jane", heard.get(0).get("persona"));
+        assertEquals(true, heard.get(0).get("moves"));
+        assertEquals("piFacet", heard.get(1).get("face"));
+        assertEquals(false, heard.get(1).get("moves"));
+        assertFalse(heard.get(2).containsKey("face"));
+    }
+
+    @Test
     void itFollowsFromRoomToRoomButNotAtOnce() {
         String r = hears("Office", 8, h("SenseBot D898", 12), h("EyeBot 8008", 34));
         assertEquals("Office", r);

@@ -300,7 +300,12 @@ public class FacetTool {
         });
         for (String k : List.of("turn", "turns")) if (said.get(k) instanceof Number n) e.put(k, n.intValue());
         for (String k : List.of("music", "open")) if (Boolean.TRUE.equals(said.get(k))) e.put(k, true);
-        var them = mates(client.strip(), room, net.facesKnown());
+        var all = net.facesKnown();
+        var them = new ArrayList<>(mates(client.strip(), room, all));
+        // Small talk also reaches the one it's for in another room, or in none: two that came close to each other.
+        if (e.get("to") instanceof String to && them.stream().noneMatch(d -> d.name().equalsIgnoreCase(to)))
+            all.stream().filter(d -> (d.pull() || d.caps().contains("room")) && d.name().equalsIgnoreCase(to) && !d.name().equalsIgnoreCase(client.strip()))
+                    .findFirst().ifPresent(them::add);
         for (FacetNetwork.Device d : them) if (d.pull()) link.room(d.name(), e); else tellBoard(d, e);
         return them.size();
     }

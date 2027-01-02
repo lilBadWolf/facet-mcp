@@ -58,6 +58,18 @@ class FacetRoomTest {
     }
 
     @Test
+    void smallTalkReachesTheOneItIsForInAnotherRoomOrNone() throws Exception {
+        on("Roamer", "Minnie", "", false);
+        on("Desk", "Ada", "Office", false);
+        on("Tablet", "House", "Kitchen", false);
+        assertThat(tool.room("Roamer", "", Map.of("state", "speaking", "text", "Hello, Ada.", "to", "desk", "chat", "1", "turn", 1, "turns", 2))).isEqualTo(1);
+        assertThat(heard("Desk").get(0)).containsEntry("text", "Hello, Ada.");
+        assertThat(link.await("Tablet").isDone()).isFalse();
+        assertThat(tool.room("Roamer", "", Map.of("state", "speaking", "to", "Roamer"))).isZero();
+        assertThat(tool.room("Roamer", "", Map.of("state", "speaking", "to", "Nobody"))).isZero();
+    }
+
+    @Test
     void longWordsAreCut() throws Exception {
         on("Pi", "Viktor", "Office", false);
         on("Desk", "Ada", "Office", false);

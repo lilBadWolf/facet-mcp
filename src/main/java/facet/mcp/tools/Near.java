@@ -67,7 +67,8 @@ public class Near {
 
     /**
      * What client hears now, and the room it believes it's in. told: someone just said so (or set it).
-     * Answers {"room": where it is, "" when it can't tell, "near": [{name, room, loss}], loudest first,
+     * Answers {"room": where it is, "" when it can't tell, "near": [{name, room, loss}], loudest first
+     * (a Facet also has face, persona, moves, open: whom it could say hello to),
      * "rooms": every room some device is in, so it knows one when it's named}.
      */
     public Map<String, Object> hears(String client, String room, boolean told, List<Heard> heard) {
@@ -82,8 +83,16 @@ public class Near {
             FacetNetwork.Device d = known.get(h.id());
             if (d == null || d.name().equalsIgnoreCase(client)) continue;
             String r = d.room() == null ? "" : d.room().strip(), k = FacetNetwork.norm(r);
-            near.add(Map.of("name", d.name(), "room", r, "loss", Math.round(h.loss())));
-            if (k.isEmpty()) continue;                     // a device without a room says nothing about where
+            Map<String, Object> e = new java.util.LinkedHashMap<>(Map.of("name", d.name(), "room", r, "loss", Math.round(h.loss())));
+            boolean roams = d.face() && !d.pull();         // a board that's a Facet only sends when it moves around
+            face(d, known.values()).ifPresent(f -> {       // one to say hello to, when it's close
+                e.put("face", f.name());
+                e.put("persona", f.personaName().isEmpty() ? f.name() : f.personaName());
+                e.put("moves", roams);
+                e.put("open", roams || !f.asleep());
+            });
+            near.add(e);
+            if (k.isEmpty() || roams) continue;                     // a device without a room says nothing about where
             rooms.merge(k, h.loss(), Math::min);
             names.putIfAbsent(k, r);
         }
@@ -94,6 +103,13 @@ public class Near {
             if (!was.equals(w.room)) log.info("{} is {} now {}", client, w.room.isEmpty() ? "somewhere unknown" : "in the " + w.room, rooms);
             return Map.of("room", w.room, "near", near, "rooms", List.copyOf(all));
         }
+    }
+
+    /** The Facet this device is: itself, or the one on the same Pi ("piFacet camera" is piFacet). */
+    private static java.util.Optional<FacetNetwork.Device> face(FacetNetwork.Device d, java.util.Collection<FacetNetwork.Device> all) {
+        if (d.face()) return java.util.Optional.of(d);
+        String n = d.name().toLowerCase(Locale.ROOT);
+        return all.stream().filter(f -> f.face() && f.pull() && n.startsWith(f.name().toLowerCase(Locale.ROOT) + " ")).findFirst();
     }
 
     private void decide(Where w, String believes, boolean told, Map<String, Double> rooms, Map<String, String> names) {
