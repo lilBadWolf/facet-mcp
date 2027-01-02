@@ -41,6 +41,11 @@ public class PeopleBoard {
     public void onSeen(Runnable r) { onSeen.add(r); }
     private final LongSupplier clock;
 
+    private LidarMap lidar;                                          // null: none (tests)
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void lidar(LidarMap lidar) { this.lidar = lidar; }
+
     public PeopleBoard() { this(System::currentTimeMillis); }
 
     PeopleBoard(LongSupplier clock) { this.clock = clock; }
@@ -128,8 +133,16 @@ public class PeopleBoard {
     }
 
     @Tool(name = "people_where", description = "Where the people you know by face are in the house: who is in which "
-            + "room now, or where someone was last seen. Use it when the user asks where someone is.")
+            + "room now, or where someone was last seen; and where a piFacet's sensors can tell, what they're at (sitting in which chair, at the desk). "
+            + "Use it when the user asks where someone is, or where they are themselves.")
     public String whereTool(@ToolParam(description = "Their name; leave it out for everyone", required = false) String name) {
+        List<String> now = lidar == null ? List.of() : lidar.goingOn("", false);
+        if (name != null && !name.isBlank()) now = now.stream().filter(l -> l.toLowerCase(Locale.ROOT).contains(": " + name.trim().toLowerCase(Locale.ROOT) + " is ")).toList();
+        String seen = seen(name);
+        return now.isEmpty() ? seen : String.join(" ", now) + (seen.startsWith("No Facet has seen") ? "" : " " + seen);
+    }
+
+    private String seen(String name) {
         if (name != null && !name.isBlank()) {
             return where(name).map(this::describe).orElse("No Facet has seen " + name.trim() + " lately.");
         }

@@ -35,6 +35,9 @@ import java.util.function.LongSupplier;
  * was last there and where it was before. What the device's camera has twice taken a thing for counts as
  * its name until someone gives it one ("guess"). Things without either may be people, so those aren't kept.
  *
+ * What the device works out from its sensors together (who sits where, who came in) is told as it is now and
+ * never written down.
+ *
  * A place is told by what it's near, since directions from the lidar mean nothing to anyone.
  * x and y are mm from the lidar. Each server reads the devices itself, so Sync has nothing to do.
  */
@@ -57,6 +60,7 @@ public class LidarMap {
     private final LongSupplier clock;
     private final ObjectMapper json = new ObjectMapper();
     private final ObjectNode maps;                                   // device name -> its map
+    private final java.util.Map<String, JsonNode> going = new java.util.TreeMap<>();   // device name -> what goes on there, in memory only
     private long polled, saved;
     private String kept = "";
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -96,10 +100,14 @@ public class LidarMap {
     synchronized void refresh() {
         long now = clock.getAsLong();
         if (now - polled < FRESH) return;
+        going.clear();
         for (FacetNetwork.Device d : net.devices()) {
             if (d.pull() || !d.caps().contains("lidar")) continue;
             JsonNode n = ask.apply(d);
-            if (n != null && n.path("ok").asBoolean() && n.path("room").path("things").isArray()) keep(d, n.path("room"), now);
+            if (n != null && n.path("ok").asBoolean() && n.path("room").path("things").isArray()) {
+                keep(d, n.path("room"), now);
+                going.put(d.name(), n.path("room"));
+            }
         }
         polled = clock.getAsLong();
         String things = maps.toString().replaceAll("\"(seen|at|until|seconds|x|y|w)\":-?[\\d.]+", "");
@@ -216,6 +224,29 @@ public class LidarMap {
             out += " It has moved: until " + when.apply(p.until()).replaceFirst("^(at|on) ", "") + " it was " + p.was() + ".";
         if (p.doubtful()) out += " The lidar itself may have been moved, so this may be wrong.";
         return out;
+    }
+
+    /** What goes on in front of the devices with a lidar, a line each: "In the Office: Sam is sitting in the chair, for 5 minutes."
+     *  room: only there ("" for all); happened: also what happened in the last hour. */
+    public synchronized List<String> goingOn(String room, boolean happened) {
+        refresh();
+        List<String> out = new ArrayList<>();
+        going.forEach((device, r) -> {
+            String in = maps.path(device).path("room").asText("");
+            if (!room.isEmpty() && !FacetNetwork.norm(in).equals(room)) return;
+            String start = in.isBlank() ? "By " + device + ": " : "In the " + in + ": ";
+            for (JsonNode n : r.path("now")) {
+                String name = n.path("name").asText("");
+                out.add(start + (name.isBlank() ? "someone" : name) + " is " + n.path("doing").asText() + " (" + span(n.path("since_s").asLong()) + " so far).");
+            }
+            if (happened) for (JsonNode e : r.path("lately")) if (e.path("ago_s").asLong() < 3600) out.add(start + e.path("text").asText() + ", " + span(e.path("ago_s").asLong()) + " ago.");
+        });
+        return out;
+    }
+
+    private static String span(long s) {
+        long m = s / 60;
+        return m < 1 ? "less than a minute" : m == 1 ? "1 minute" : m < 90 ? m + " minutes" : "about " + Math.round(m / 60.0) + " hours";
     }
 
     /** The maps as kept: for GET /rooms/map. */

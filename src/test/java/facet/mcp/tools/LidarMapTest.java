@@ -22,7 +22,7 @@ class LidarMapTest {
 
     @TempDir Path dir;
     long now = ZonedDateTime.of(2027, 1, 1, 14, 0, 0, 0, NY).toInstant().toEpochMilli();
-    String things = "";
+    String things = "", going = "";
     boolean away, shifted;
     int asked;
     FacetNetwork net;
@@ -37,7 +37,7 @@ class LidarMapTest {
             asked++;
             if (away) return null;
             try {
-                return new ObjectMapper().readTree("{\"ok\":true,\"room\":{\"seconds\":90,\"moved\":" + shifted + ",\"mm\":[1,2],\"walls\":[[-2000,3000,2000,3000]],\"things\":[" + things + "]}}");
+                return new ObjectMapper().readTree("{\"ok\":true,\"room\":{\"seconds\":90,\"moved\":" + shifted + ",\"mm\":[1,2],\"walls\":[[-2000,3000,2000,3000]],\"things\":[" + things + "]" + going + "}}");
             } catch (Exception e) { throw new IllegalStateException(e); }
         }, () -> now);
     }
@@ -67,6 +67,26 @@ class LidarMapTest {
         assertEquals(3, m.describe("office").lines().filter(l -> l.contains("lidar")).count(), m.describe("office"));
         assertFalse(m.describe("kids").contains("lidar"));
         assertEquals(1, asked, "one read covers questions close together, and only of the device with a lidar");
+    }
+
+    @Test
+    void whatGoesOnIsToldAndNotKept() {
+        going = ",\"now\":[{\"name\":\"Sam\",\"doing\":\"sitting in the chair\",\"since_s\":300},{\"name\":\"\",\"doing\":\"by the shelf\",\"since_s\":5}],"
+                + "\"lately\":[{\"text\":\"Sam sat down in the chair\",\"ago_s\":300},{\"text\":\"the door was opened\",\"ago_s\":9000}]";
+        LidarMap map = map();
+        PeopleBoard board = new PeopleBoard(() -> now);
+        board.lidar(map);
+        assertEquals("In the Office: Sam is sitting in the chair (5 minutes so far).", board.whereTool("sam"));
+        assertTrue(board.whereTool(null).contains("someone is by the shelf (less than a minute so far)"));
+        assertTrue(board.whereTool("Ana").startsWith("No Facet has seen Ana"));
+        assertEquals(List.of("In the Office: Sam sat down in the chair, 5 minutes ago."), map.goingOn("office", true).subList(2, 3));
+        assertEquals(3, map.goingOn("office", true).size(), "not what's long ago");
+        assertTrue(map.goingOn("kids", true).isEmpty());
+        assertTrue(m.describe("office").startsWith("In the Office: Sam is sitting"), m.describe("office"));
+        assertFalse(map.maps().toString().contains("Sam"), "never written down");
+        away = true;
+        now += MIN;
+        assertTrue(map.goingOn("", true).isEmpty(), "the device is off: nobody knows");
     }
 
     @Test

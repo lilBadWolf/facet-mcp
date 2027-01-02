@@ -377,15 +377,15 @@ public class RoomMemory {
             + "Use camera_look to see a room right now.";
 
     @Tool(name = "describe_room", description = "What a room looks like: what kind of place it is, what's in it and where, "
-            + "remembered from the cameras' looks over the day. Use it for \"what does the office look like\" or \"what's in "
+            + "remembered from the cameras' looks over the day; and where a piFacet's sensors can tell, what goes on there now and what just happened (who sits where, who came in, a door opened). Use it for \"what does the office look like\" or \"what's in "
             + "the office\". To see what is happening right now, or who is there, use camera_look instead.")
     public String describe(@ToolParam(description = "The room, e.g. office. Leave it out for every room known", required = false) String room) {
         List<Cam> all = cams();
         String want = room == null ? "" : FacetNetwork.norm(room);
         String mapped = places().stream().filter(p -> want.isEmpty() || FacetNetwork.norm(p.room()).equals(want)).limit(12)
                 .map(p -> LidarMap.say(p, this::when)).collect(Collectors.joining("\n"));
-        String looks = looks(room, want, all);
-        return mapped.isEmpty() ? looks : looks == null ? mapped : looks + "\n" + mapped;
+        String looks = looks(room, want, all), now = String.join("\n", lidar == null ? List.<String>of() : lidar.goingOn(want, true));
+        return java.util.stream.Stream.of(now, looks == null ? "" : looks, mapped).filter(s -> !s.isEmpty()).collect(Collectors.joining("\n"));
     }
 
     /** What the cameras remember of it. */
